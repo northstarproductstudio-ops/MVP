@@ -103,14 +103,6 @@ MASTERS: dict[str, Relation] = {
         columns=("x.city_id::text AS id", "x.city_code", "x.name", "x.tier", "x.status", "x.archived_at"),
         city_column="x.city_code", order_by="x.name", archive=("city", "city_id"),
         archived_state=("status", "inactive"), editable=("city_code", "name", "tier", "status")),
-    "facility": Relation(
-        sql="""FROM core.facility x LEFT JOIN core.channel ch ON ch.channel_id = x.channel_id
-               LEFT JOIN core.city ct ON ct.city_id = x.city_id""",
-        columns=("x.facility_id::text AS id", "x.name", "x.code", "x.kind", "x.owner", "ch.channel_code",
-                 "ct.name AS city", "x.status", "x.archived_at"),
-        channel_column="ch.channel_code", city_column="ct.city_code", order_by="x.name",
-        archive=("facility", "facility_id"), archived_state=("status", "inactive"),
-        editable=("name", "code", "kind", "owner", "status")),
     "dark_store": Relation(
         sql="""FROM core.dark_store x JOIN core.channel ch ON ch.channel_id = x.channel_id
                LEFT JOIN core.city ct ON ct.city_id = x.city_id""",
