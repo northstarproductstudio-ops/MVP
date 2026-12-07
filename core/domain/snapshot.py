@@ -18,6 +18,11 @@ from core.domain import entity_resolution as er
 from core.domain.tables import NATURAL_KEYS, TABLE_COLUMNS, conform, empty_frame
 
 DATA_TABLES = ("sellin_line", "po_line", "stock_snapshot", "market_daily", "extra_value")
+# What a plan actually reads. extra_value is in DATA_TABLES for the Ask agent's fenced
+# lookups, but no pipeline step touches it, and it is by far the largest table a workspace
+# accumulates -- over a million rows here. Loading it to build a snapshot was the entire
+# memory cost of a run, and it killed the worker before step 1.
+PLAN_TABLES = tuple(t for t in DATA_TABLES if t != "extra_value")
 MAP_TABLES = ("sku_master", "sku_crosswalk", "customer_map", "city_map")
 
 

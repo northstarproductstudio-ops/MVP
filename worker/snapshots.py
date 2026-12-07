@@ -10,7 +10,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from core.domain import entity_resolution as er
-from core.domain.snapshot import DATA_TABLES, MAP_TABLES, Snapshot, build_snapshot
+from core.domain.snapshot import DATA_TABLES, MAP_TABLES, PLAN_TABLES, Snapshot, build_snapshot
 from core.plan_config import PlanConfig
 from core.sql import IMPORT_ROW
 from core.storage import Store, snapshot_key
@@ -57,7 +57,7 @@ def build_and_store(conn: psycopg.Connection, store: Store, company_id: str, ses
                     cfg: PlanConfig) -> tuple[str, Snapshot]:
     ds = ready_datasets(conn, company_id, session_id)
     ids = [d["id"] for d in ds]
-    data = {t: [load_table(conn, t, company_id, ids)] for t in DATA_TABLES}
+    data = {t: [load_table(conn, t, company_id, ids)] for t in PLAN_TABLES}
     sku_master = load_table(conn, "sku_master", company_id)
     crosswalk = load_table(conn, "sku_crosswalk", company_id)
     rules, aliases = company_rules(conn, company_id)

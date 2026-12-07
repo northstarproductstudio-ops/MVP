@@ -14,7 +14,10 @@ from api import deps
 def env(monkeypatch):
     for k, v in {"APP_ENV": "local", "DATABASE_URL_POOLED": "x", "SUPABASE_URL": "http://sb", "SUPABASE_SERVICE_ROLE_KEY": "x",
                  "STORAGE_BUCKET": "b", "OPENROUTER_API_KEY": "x", "LLM_MODEL": "m", "JOB_TOKEN": "t",
-                 "SUPABASE_JWT_SECRET": "s" * 40}.items():
+                 "SUPABASE_JWT_SECRET": "s" * 40,
+                 # These tests are about verifying a real token. Open access short-circuits
+                 # that by design, so turn it off here rather than assert the bypass.
+                 "AUTH_OPEN": "0"}.items():
         monkeypatch.setenv(k, v)
     deps.settings.cache_clear()
     deps._jwks.cache_clear()
@@ -55,3 +58,15 @@ def test_company_claim_required():
     with pytest.raises(HTTPException) as e:
         deps.current_user(f"Bearer {tok}")
     assert e.value.status_code == 403
+
+
+def test_open_access_serves_one_company(monkeypatch):
+    """With AUTH_OPEN on, no token is asked for and the user is the public one."""
+    monkeypatch.setenv("AUTH_OPEN", "1")
+    monkeypatch.setenv("PUBLIC_COMPANY_ID", "11111111-1111-1111-1111-111111111111")
+    deps.settings.cache_clear()
+    u = deps.current_user(None)
+    assert u.company_id == "11111111-1111-1111-1111-111111111111"
+    # written to created_by/confirmed_by, which are uuid columns
+    import uuid
+    assert uuid.UUID(u.user_id)
