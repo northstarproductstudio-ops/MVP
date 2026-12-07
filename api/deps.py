@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import hmac
-import os
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated, Any
@@ -14,7 +13,7 @@ from fastapi import Depends, Header, HTTPException, status
 from core.config import Settings, load_settings
 from core.db import get_pool
 from core.plan_config import PlanConfig
-from core.storage import Store
+from core.storage import Store, make_store
 
 
 @lru_cache(maxsize=1)
@@ -29,7 +28,7 @@ def pool() -> Any:
 @lru_cache(maxsize=1)
 def store() -> Store:
     s = settings()
-    return Store(s.supabase_url, s.supabase_service_role_key.get_secret_value(), s.storage_bucket, s.tmp_dir)
+    return make_store(s)
 
 
 @lru_cache(maxsize=1)
@@ -65,17 +64,23 @@ def verify_token(token: str) -> dict[str, Any]:
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unsupported token algorithm")
 
 
-# Open access. Every request is served as the single company below: no token is
-# asked for and none is checked, so anyone who can reach this API has full read
-# and write access to that company's data. Set PUBLIC_COMPANY_ID to change which
-# company that is; unset AUTH_OPEN (or set it to 0) to go back to real sign-in.
-OPEN_ACCESS = os.environ.get("AUTH_OPEN", "1") not in ("0", "false", "False", "")
-PUBLIC_COMPANY_ID = os.environ.get("PUBLIC_COMPANY_ID", "4e0b36da-5eeb-486b-bec7-d49c0be1fbb6")
+# Open access. Every request is served as one company: no token is asked for and none is
+# checked, so anyone who can reach this API has full read and write access to that
+# company's data. Both settings come from the environment or .env, like every other
+# setting -- reading them from os.environ alone silently ignored .env and served the
+# wrong company. AUTH_OPEN=0 goes back to a real sign-in.
+
+
+# Who the work is attributed to while access is open. It is written to created_by and
+# confirmed_by columns, which are uuid, so it has to be one: a word like "public" makes
+# every write that records an author fail.
+PUBLIC_USER_ID = "00000000-0000-0000-0000-000000000000"
 
 
 def current_user(authorization: Annotated[str | None, Header()] = None) -> User:
-    if OPEN_ACCESS:
-        return User(user_id="public", company_id=PUBLIC_COMPANY_ID, email=None)
+    s = settings()
+    if s.auth_open:
+        return User(user_id=PUBLIC_USER_ID, company_id=s.public_company_id, email=None)
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
     token = authorization.split(" ", 1)[1]

@@ -23,7 +23,12 @@ export function UploadDrop({ onImported, onProcessed }: {
   const [done, setDone] = useState<Json[]>([]);
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
-  useEffect(() => () => { alive.current = false; }, []);
+  // Set on mount as well as cleared on unmount: a remount reuses the ref, and leaving it
+  // false stops the watch below before its first look.
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; };
+  }, []);
 
   // Reading happens in the worker, so there is nothing to await: ask until the files are
   // no longer pending. Gives up quietly after about two minutes and leaves the person here.

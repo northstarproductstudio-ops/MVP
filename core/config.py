@@ -44,8 +44,18 @@ class Settings(BaseSettings):
     worker_id: str = Field(default_factory=lambda: f"{socket.gethostname()}-{os.getpid()}", alias="WORKER_ID")
     tmp_dir: Path = Field(default=Path("/tmp/fmcg"), alias="TMP_DIR")
     listen_port: int = Field(default=8000, alias="X_ZOHO_CATALYST_LISTEN_PORT")
+    # Where a local run keeps its objects. Deliberately not under TMP_DIR: the worker
+    # empties that directory between jobs, which would delete every imported file.
+    local_storage_dir: Path = Field(default_factory=lambda: Path.home() / ".fmcg" / "storage",
+                                    alias="LOCAL_STORAGE_DIR")
     cors_origins: str = Field(default="http://localhost:5173", alias="CORS_ORIGINS")
     duckdb_memory_limit: str = Field(default="1GB", alias="DUCKDB_MEMORY_LIMIT")
+
+    # Open access. While auth_open is on, no token is asked for or checked and every
+    # request is served as public_company_id. Set AUTH_OPEN=0 to require a real sign-in.
+    auth_open: bool = Field(default=True, alias="AUTH_OPEN")
+    public_company_id: str = Field(default="4e0b36da-5eeb-486b-bec7-d49c0be1fbb6",
+                                   alias="PUBLIC_COMPANY_ID")
 
     @property
     def cors_origin_list(self) -> list[str]:

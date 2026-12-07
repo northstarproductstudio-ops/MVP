@@ -16,6 +16,7 @@ import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlparse
 
 import httpx
 import pandas as pd
@@ -263,3 +264,115 @@ def clean_tmp(tmp_dir: Path) -> None:
     if tmp_dir.exists():
         shutil.rmtree(tmp_dir, ignore_errors=True)
     tmp_dir.mkdir(parents=True, exist_ok=True)
+
+
+class LocalStore:
+    """Filesystem stand-in for Supabase Storage, for the local stack.
+
+    The local stack has no Supabase project, which is why importing a file could not be
+    tried locally at all. Objects live under ``TMP_DIR/storage/<bucket>/<key>`` instead.
+    Same surface as :class:`Store`, same write-once rule, and nothing leaves the machine.
+    """
+
+    def __init__(self, root: Path, bucket: str, tmp_dir: Path):
+        self._root = Path(root) / bucket
+        self._tmp = Path(tmp_dir)
+
+    def _path(self, key: str) -> Path:
+        check_key(key)
+        return self._root / key
+
+    def put_bytes(self, key: str, data: bytes, content_type: str = "application/octet-stream") -> str:
+        p = self._path(key)
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(data)
+        return hashlib.sha256(data).hexdigest()
+
+    def put_stream(self, key: str, chunks: Iterator[bytes],
+                   content_type: str = "application/octet-stream") -> tuple[str, int]:
+        p = self._path(key)
+        if p.exists():
+            raise KeyExistsError(f"write-once violation: {key}")
+        p.parent.mkdir(parents=True, exist_ok=True)
+        tmp = p.with_suffix(p.suffix + f".{uuid.uuid4().hex}.part")
+        h = hashlib.sha256()
+        size = 0
+        try:
+            with open(tmp, "wb") as fh:
+                for chunk in chunks:
+                    h.update(chunk)
+                    size += len(chunk)
+                    fh.write(chunk)
+            tmp.replace(p)
+        finally:
+            tmp.unlink(missing_ok=True)
+        return h.hexdigest(), size
+
+    def get_bytes(self, key: str) -> bytes:
+        p = self._path(key)
+        if not p.exists():
+            raise StorageError(f"not found: {key}")
+        return p.read_bytes()
+
+    def download_to(self, key: str) -> Path:
+        p = self._path(key)
+        if not p.exists():
+            raise StorageError(f"not found: {key}")
+        return p
+
+    def put_parquet(self, key: str, df: pd.DataFrame) -> str:
+        return self.put_bytes(key, df_to_parquet_bytes(df), "application/vnd.apache.parquet")
+
+    def get_parquet(self, key: str, expected_sha256: str | None = None) -> Path:
+        path = self.download_to(key)
+        if expected_sha256:
+            actual = hashlib.sha256(path.read_bytes()).hexdigest()
+            if actual != expected_sha256:
+                raise HashMismatchError(f"hash mismatch for {key}")
+        return path
+
+    def read_parquet(self, key: str, expected_sha256: str | None = None) -> pd.DataFrame:
+        return read_parquet_file(self.get_parquet(key, expected_sha256))
+
+    def exists(self, key: str) -> bool:
+        return self._path(key).exists()
+
+    def delete_prefix(self, prefix: str) -> int:
+        check_key(prefix.rstrip("/") + "/x")
+        base = self._root / prefix.rstrip("/")
+        if not base.exists():
+            return 0
+        n = sum(1 for f in base.rglob("*") if f.is_file())
+        import shutil
+
+        shutil.rmtree(base, ignore_errors=True)
+        return n
+
+    def signed_url(self, key: str, expires_in: int = 300) -> str:
+        p = self._path(key)
+        if not p.exists():
+            raise StorageError(f"not found: {key}")
+        return p.as_uri()
+
+    def ping(self) -> bool:
+        try:
+            self._root.mkdir(parents=True, exist_ok=True)
+            return True
+        except OSError:
+            return False
+
+
+def make_store(settings: Any) -> Store | LocalStore:
+    """The store these settings describe.
+
+    A local run has no Supabase project: its SUPABASE_URL is a localhost placeholder and
+    its keys are not real, so talking HTTP to it only ever fails. Use the filesystem there
+    and the real thing everywhere else.
+    """
+    url = settings.supabase_url
+    host = urlparse(url).hostname or ""
+    if settings.app_env == "local" and host in ("localhost", "127.0.0.1", "::1"):
+        return LocalStore(Path(settings.local_storage_dir), settings.storage_bucket,
+                          Path(settings.tmp_dir))
+    return Store(url, settings.supabase_service_role_key.get_secret_value(),
+                 settings.storage_bucket, settings.tmp_dir)

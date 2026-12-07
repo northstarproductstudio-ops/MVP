@@ -25,7 +25,7 @@ from core.db import connect_with_backoff, get_pool
 from core.llm import LLMClient
 from core.logging import configure_logging, get_logger, init_sentry
 from core.plan_config import PlanConfig
-from core.storage import Store, clean_tmp
+from core.storage import LocalStore, Store, clean_tmp, make_store
 from worker import importer, queue
 from worker.runner import DbRunner, agent_recorder
 
@@ -80,8 +80,7 @@ def main() -> None:
     signal.signal(signal.SIGINT, on_signal)
 
     pool = connect_with_backoff(get_pool("worker", settings), settings)
-    store = Store(settings.supabase_url, settings.supabase_service_role_key.get_secret_value(),
-                  settings.storage_bucket, settings.tmp_dir)
+    store = make_store(settings)
     log.info("worker %s ready", settings.worker_id)
 
     while not State.shutting_down:
@@ -139,7 +138,7 @@ class KeepAlive:
                 log.warning("keep-alive ping failed")
 
 
-def handle(job: queue.Job, conn: Any, pool: Any, store: Store, settings: Any) -> None:
+def handle(job: queue.Job, conn: Any, pool: Any, store: Store | LocalStore, settings: Any) -> None:
     keepalive = KeepAlive().start()
     hb = queue.Heartbeat(pool, job.id).start()
     State.heartbeat = hb
