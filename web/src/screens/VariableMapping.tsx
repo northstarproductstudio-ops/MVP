@@ -156,7 +156,7 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
     setSaving(true);
     setError(null);
     try {
-      for (const d of files.filter((x) => MAPPABLE.includes(x.status) && x.has_proposal)) {
+      for (const d of readyFiles) {
         const mine = rows.filter((r) => r.did === d.id);
         if (!mine.length) continue;
         // A stored file left exactly as it was keeps its rows; saving again re-stores them.
@@ -179,9 +179,17 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
     }
   };
 
-  const reasons = [nConf ? `${nConf} conflict${nConf > 1 ? "s" : ""}` : "",
-    needs.length ? `${needs.length} field${needs.length > 1 ? "s" : ""} to fill in` : ""].filter(Boolean);
-  const block = reasons.length ? `Resolve ${reasons.join(" and ")} to continue.` : "";
+  // A file saves on its own. One unresolved field used to hold back every other file,
+  // which meant a freshly imported file could not be stored while an old one still had
+  // a column nobody had decided on.
+  const unresolved = new Set(issues.map((r) => r.did));
+  const readyFiles = files.filter((d) => MAPPABLE.includes(d.status) && d.has_proposal
+    && !unresolved.has(d.id) && rows.some((r) => r.did === d.id));
+  const waiting = new Set(issues.map((r) => r.did)).size;
+  const block = readyFiles.length ? "" : "Fill in at least one file's fields to continue.";
+  const note = waiting
+    ? `${waiting} file${waiting > 1 ? "s" : ""} still need a field filled in; ${readyFiles.length} ready to save.`
+    : "";
 
   return (
     <>
@@ -262,11 +270,11 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
       </section>
     </div></main>
     <footer className="footbar end">
-      {block && <button type="button" id="vm-reason" className="linkbtn" onClick={goToIssue}
-        >{block}</button>}
+      {(block || note) && <button type="button" id="vm-reason" className="linkbtn" onClick={goToIssue}
+        >{block || note}</button>}
       <Button variant="primary" iconRight={ArrowRight} busy={saving} disabled={Boolean(block)}
-        reason={block} describedBy={block ? "vm-reason" : undefined} onClick={saveAndContinue}>
-        Save and continue
+        reason={block} describedBy={block || note ? "vm-reason" : undefined} onClick={saveAndContinue}>
+        {readyFiles.length && waiting ? `Save ${readyFiles.length} file${readyFiles.length > 1 ? "s" : ""} and continue` : "Save and continue"}
       </Button>
     </footer>
     </>
