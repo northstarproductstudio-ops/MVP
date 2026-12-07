@@ -18,6 +18,38 @@ router = APIRouter(tags=["crosswalk"])
 DRAFT_COLS = ["platform", "platform_item_id", "platform_name", "proposed_sku_code", "score", "match_method",
               "candidate_2", "candidate_3", "confirm"]
 
+# The crosswalk is core.listing since 0009; core.sku_crosswalk is a read-only view over it.
+ENSURE_CHANNEL_SQL = """
+INSERT INTO core.channel (company_id, channel_code, name)
+VALUES (%(cid)s, %(platform)s, initcap(replace(%(platform)s, '_', ' ')))
+ON CONFLICT (company_id, channel_code) DO NOTHING
+"""
+
+ENSURE_PRODUCT_SQL = """
+INSERT INTO core.product (company_id, sku_code, status)
+VALUES (%(cid)s, %(sku)s, 'pending')
+ON CONFLICT (company_id, sku_code) DO NOTHING
+"""
+
+CONFIRM_LISTING_SQL = """
+INSERT INTO core.listing (company_id, channel_id, platform_item_id, product_id, status,
+                          match_method, score, confirmed_by, confirmed_at)
+SELECT %(cid)s, ch.channel_id, %(pid)s, p.product_id,
+       CASE WHEN p.product_id IS NULL THEN 'pending' ELSE 'active' END,
+       CASE WHEN p.product_id IS NULL THEN 'unmatched' ELSE 'manual' END,
+       1, %(uid)s, now()
+FROM core.channel ch
+LEFT JOIN core.product p ON p.company_id = %(cid)s AND p.sku_code = %(sku)s
+WHERE ch.company_id = %(cid)s AND ch.channel_code = %(platform)s
+ON CONFLICT (company_id, channel_id, platform_item_id) WHERE valid_to IS NULL DO UPDATE SET
+  product_id   = excluded.product_id,
+  status       = excluded.status,
+  match_method = excluded.match_method,
+  score        = excluded.score,
+  confirmed_by = excluded.confirmed_by,
+  confirmed_at = excluded.confirmed_at
+"""
+
 
 @router.get("/crosswalk")
 async def get_crosswalk(user: CurrentUser, status: str | None = None) -> dict[str, Any]:
@@ -85,13 +117,15 @@ async def upload(request: Request, user: CurrentUser, file: UploadFile | None = 
         if bad:
             raise HTTPException(400, f"Unknown SKU codes: {sorted(set(bad))[:10]}")
         for i in items:
-            await cur.execute(
-                """INSERT INTO core.sku_crosswalk (company_id, platform, platform_item_id, sku_code, match_method,
-                   score, confirmed_by, confirmed_at) VALUES (%s,%s,%s,%s,'manual',1,%s,now())
-                   ON CONFLICT (company_id, platform, platform_item_id) DO UPDATE SET sku_code=excluded.sku_code,
-                   match_method=CASE WHEN excluded.sku_code IS NULL THEN 'unmatched' ELSE 'manual' END,
-                   confirmed_by=excluded.confirmed_by, confirmed_at=excluded.confirmed_at""",
-                (user.company_id, i.platform, i.platform_item_id, i.sku_code, user.user_id))
+            # The channel and the product must exist before the listing can point at them.
+            # A confirmation can name a SKU that only the sell-in feed has seen, so the
+            # product is created pending rather than the confirmation being refused.
+            await cur.execute(ENSURE_CHANNEL_SQL, {"cid": user.company_id, "platform": i.platform})
+            if i.sku_code:
+                await cur.execute(ENSURE_PRODUCT_SQL, {"cid": user.company_id, "sku": i.sku_code})
+            await cur.execute(CONFIRM_LISTING_SQL, {
+                "cid": user.company_id, "platform": i.platform, "pid": i.platform_item_id,
+                "sku": i.sku_code, "uid": user.user_id})
         # snapshots must pick up the new maps: clear current snapshot of the company's chats
         await cur.execute("UPDATE core.chat_session SET current_snapshot_id = NULL")
     return {"confirmed": len(items)}

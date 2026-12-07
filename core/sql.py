@@ -1,0 +1,21 @@
+"""Shared SQL fragments.
+
+0010 split raw.dataset into raw.inbox_file (the file) and raw.import_event (one attempt
+at importing it), and did not leave a compatibility view behind. Readers that want both
+halves join them; this is that join, written once, with the column names the API already
+returns so the join is the only thing that changed.
+"""
+
+from __future__ import annotations
+
+# Use as:  f"SELECT ... FROM ({IMPORT_ROW}) i WHERE i.id = %s"
+IMPORT_ROW = """
+SELECT e.import_id AS id, e.company_id, e.session_id, e.started_at AS created_at, e.finished_at,
+       e.status, e.template AS file_type, e.module, e.mode, e.rows_read, e.rows_written,
+       e.rows_rejected, e.warnings, e.proposal, e.progress, e.error, e.mapping_version_id,
+       f.inbox_file_id, f.original_filename AS file_name, f.byte_size AS file_size,
+       f.content_sha256, f.storage_key, f.detection_score AS type_score,
+       f.detection_source AS type_source, f.uploaded_at
+FROM raw.import_event e
+JOIN raw.inbox_file f ON f.inbox_file_id = e.inbox_file_id
+"""

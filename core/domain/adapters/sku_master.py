@@ -55,6 +55,6 @@ class CustomAdapter(Adapter):
             if tier:
                 extras.append(extra_values(src.frame, tier))
         extra = pd.concat(extras, ignore_index=True) if extras else pd.DataFrame()
-        extra["dataset_id"] = ctx.get("dataset_id")
+        extra["import_id"] = ctx.get("import_id")
         return TransformResult(table="extra_value", frame=empty_frame("extra_value"),
                                extra=conform(extra, "extra_value"))

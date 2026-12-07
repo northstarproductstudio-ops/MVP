@@ -6,7 +6,7 @@ import pandas as pd
 
 TABLE_COLUMNS: dict[str, dict[str, str]] = {
     "sellin_line": {
-        "dataset_id": "string", "row_no": "Int64", "line_key": "string", "so_id": "string",
+        "import_id": "string", "row_no": "Int64", "line_key": "string", "so_id": "string",
         "so_number": "string", "order_date": "date", "status": "string", "customer_name": "string",
         "platform": "string", "ship_city_raw": "string", "city": "string", "sku_code": "string",
         "item_name": "string", "qty_ordered": "Int64", "qty_invoiced": "Int64",
@@ -14,20 +14,20 @@ TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "is_internal": "bool", "branch_id": "string",
     },
     "po_line": {
-        "dataset_id": "string", "row_no": "Int64", "platform": "string", "po_number": "string",
+        "import_id": "string", "row_no": "Int64", "platform": "string", "po_number": "string",
         "po_date": "date", "status": "string", "facility": "string", "city_raw": "string",
         "city": "string", "platform_item_id": "string", "platform_name": "string", "ean": "string",
         "sku_code": "string", "qty_ordered": "Int64", "qty_received": "Int64", "qty_open": "Int64",
         "expected_date": "date", "expiry_date": "date", "unit_cost": "float", "mrp": "float",
     },
     "stock_snapshot": {
-        "dataset_id": "string", "row_no": "Int64", "platform": "string", "snapshot_date": "date",
+        "import_id": "string", "row_no": "Int64", "platform": "string", "snapshot_date": "date",
         "facility": "string", "city_raw": "string", "city": "string", "platform_item_id": "string",
         "platform_name": "string", "sku_code": "string", "soh_units": "Int64", "run_rate": "float",
         "doh": "float",
     },
     "market_daily": {
-        "dataset_id": "string", "row_no": "Int64", "platform": "string", "market_date": "date",
+        "import_id": "string", "row_no": "Int64", "platform": "string", "market_date": "date",
         "variant_id": "string", "platform_item_id": "string", "sku_code": "string",
         "brand": "string", "is_own_brand": "bool", "category": "string", "product_name": "string",
         "pack_size": "string", "sales_mrp": "float", "sales_sp": "float", "mrp": "float",
@@ -35,7 +35,7 @@ TABLE_COLUMNS: dict[str, dict[str, str]] = {
         "cat_share_sp": "float", "city": "string",
     },
     "extra_value": {
-        "dataset_id": "string", "row_no": "Int64", "variable": "string", "value_text": "string",
+        "import_id": "string", "row_no": "Int64", "variable": "string", "value_text": "string",
         "value_num": "float", "value_date": "date",
     },
     "sku_master": {

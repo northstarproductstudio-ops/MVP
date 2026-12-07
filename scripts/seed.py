@@ -76,12 +76,17 @@ def create_company(conn: psycopg.Connection, name: str, brands: list[str]) -> st
                      (cid, cid, name, brands))
         with open(SEED / "customer_rules.csv", encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
-                conn.execute("INSERT INTO core.customer_rule (company_id, ord, match, pattern, platform) "
-                             "VALUES (%s,%s,%s,%s,%s)", (cid, int(r["order"]), r["match"], r["pattern"], r["platform"]))
+                conn.execute("INSERT INTO core.customer_rule (company_id, precedence, match_type, pattern, "
+                             "platform) VALUES (%s,%s,%s,%s,%s)",
+                             (cid, int(r["order"]), r["match"], r["pattern"], r["platform"]))
         with open(SEED / "city_aliases.csv", encoding="utf-8") as fh:
             for r in csv.DictReader(fh):
-                conn.execute("INSERT INTO core.city_map (company_id, raw_city, city, source) VALUES (%s,%s,%s,'seed') "
-                             "ON CONFLICT DO NOTHING", (cid, r["raw_city"], r["city"]))
+                conn.execute("INSERT INTO core.city (company_id, city_code, name) VALUES (%s,%s,%s) "
+                             "ON CONFLICT DO NOTHING", (cid, r["city"].strip().lower(), r["city"].strip()))
+                conn.execute("INSERT INTO core.city_alias (company_id, raw_value, city_id, source) "
+                             "SELECT %s,%s,c.city_id,'seed' FROM core.city c "
+                             "WHERE c.company_id=%s AND c.city_code=%s ON CONFLICT DO NOTHING",
+                             (cid, r["raw_city"], cid, r["city"].strip().lower()))
     return cid
 
 

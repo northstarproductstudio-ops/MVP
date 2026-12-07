@@ -14,6 +14,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from core.domain.variables import hard_variables
+from core.sql import IMPORT_ROW
 from worker.steps import SECTIONS, steps_manifest
 
 
@@ -72,7 +73,7 @@ async def _config_version(cur: psycopg.AsyncCursor[Any], company_id: str) -> tup
 
 
 async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
-    await cur.execute("SELECT id::text, file_type, mapping_version_id::text AS mv FROM raw.dataset "
+    await cur.execute(f"SELECT id::text, file_type, mapping_version_id::text AS mv FROM ({IMPORT_ROW}) i "
                       "WHERE session_id=%s AND status='ready'", (session_id,))
     ready = await cur.fetchall()
     sales = [r for r in ready if r["file_type"] == "erp_sales_orders"]
@@ -89,7 +90,8 @@ async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
                       (session_id,))
     if await cur.fetchone():
         raise PreconditionError("A plan is already running in this chat; wait for it to finish.")
-    await cur.execute("SELECT max(order_date) AS d FROM core.sellin_line s JOIN raw.dataset d ON d.id = s.dataset_id "
+    await cur.execute("SELECT max(order_date) AS d FROM core.sellin_line s "
+                      "JOIN raw.import_event d ON d.import_id = s.import_id "
                       "WHERE d.session_id=%s AND d.status='ready'", (session_id,))
     r = await cur.fetchone()
     if not r or not r["d"]:

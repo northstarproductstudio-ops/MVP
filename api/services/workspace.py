@@ -27,7 +27,7 @@ class Workspace:
 
 async def snapshot_row(cur: psycopg.AsyncCursor[Any], session_id: str) -> dict[str, Any] | None:
     await cur.execute("""SELECT s.id::text AS id, s.session_id::text AS session_id, s.table_hashes, s.row_counts,
-                         s.as_of, s.date_from, s.date_to, s.dataset_ids
+                         s.as_of, s.date_from, s.date_to, s.import_ids
                          FROM core.chat_session c JOIN meta.workspace_snapshot s ON s.id = c.current_snapshot_id
                          WHERE c.id=%s""", (session_id,))
     r = await cur.fetchone()
@@ -55,7 +55,7 @@ async def open_workspace(snap: dict[str, Any] | None, store: Store, company_id: 
         s = frames["sellin_line"]
         summary = {
             "has_data": True, "as_of": str(snap["as_of"]), "date_from": str(snap["date_from"]),
-            "date_to": str(snap["date_to"]), "datasets": len(snap["dataset_ids"] or []),
+            "date_to": str(snap["date_to"]), "datasets": len(snap["import_ids"] or []),
             "rows": snap["row_counts"], "skus": int(s["sku_code"].nunique()) if len(s) else 0,
             "cities": sorted(s["city"].dropna().unique().tolist()) if len(s) else [],
             "platforms": sorted(s["platform"].dropna().unique().tolist()) if len(s) else [],

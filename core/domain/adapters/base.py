@@ -135,11 +135,11 @@ class Adapter:
             if tier2:
                 extras.append(extra_values(fixed.loc[mapped.index.intersection(fixed.index)], tier2))
         df = pd.concat(frames, ignore_index=False) if frames else pd.DataFrame()
-        df["dataset_id"] = ctx.get("dataset_id")
+        df["import_id"] = ctx.get("import_id")
         out = conform(df, table)
         extra = pd.concat(extras, ignore_index=True) if extras else None
         if extra is not None:
-            extra["dataset_id"] = ctx.get("dataset_id")
+            extra["import_id"] = ctx.get("import_id")
             extra = conform(extra, "extra_value")
         return TransformResult(table=table, frame=out, warnings=warnings, extra=extra)
 

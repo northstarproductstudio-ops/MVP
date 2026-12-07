@@ -222,7 +222,7 @@ def materialize(parsed_sources: list[SourceSheet], file_type: str,
     return adapter.transform(parsed_sources, mapping, ctx)
 
 
-def import_file(path: Path, file_name: str, cfg: PlanConfig, dataset_id: str = "local",
+def import_file(path: Path, file_name: str, cfg: PlanConfig, import_id: str = "local",
                 own_brand_names: list[str] | None = None, forced_type: str | None = None
                 ) -> tuple[ParsedFile, TransformResult]:
     """Offline helper: parse and materialise with the proposed mapping as-is."""
@@ -230,7 +230,7 @@ def import_file(path: Path, file_name: str, cfg: PlanConfig, dataset_id: str = "
     rows = [{"source_sheet": f.sheet, "source_field": f.source_field, "variable": f.variable,
              "state": f.state} for f in parsed.proposal.fields]
     res = materialize(parsed.sources, parsed.proposal.file_type, mapping_from_rows(rows), {
-        "dataset_id": dataset_id, "file_name": file_name,
+        "import_id": import_id, "file_name": file_name,
         "own_brand_names": own_brand_names if own_brand_names is not None else cfg.get("brand.own_names"),
     })
     return parsed, res

@@ -53,16 +53,16 @@ export function ImportScreen({ sessionId, datasets, sessions, onRefresh, onConti
     try {
       const res = await api.upload(sessionId, take);
       const files: Json[] = res.files ?? [];
-      // only new files get a reading job; duplicates (dataset_id is the existing copy) and refusals are listed
-      const ids = files.filter((f) => f.status === "uploaded").map((f) => f.dataset_id);
+      // only new files get a reading job; a duplicate returns the existing import, and refusals are listed
+      const ids = files.filter((f) => f.status === "uploaded").map((f) => f.import_id);
       setRejected((r) => [...r, ...files.filter((f) => f.status !== "uploaded").map((f) => ({
         name: f.file_name, size: take.find((t) => t.name === f.file_name)?.size ?? 0, status: f.status,
         reason: f.error || "Not imported — this file could not be read.",
-        dup: f.status === "duplicate" ? f.dataset_id : undefined,
+        dup: f.status === "duplicate" ? f.import_id : undefined,
       }))]);
       // ask to use the chat that already holds most of the duplicates
       const dups = files.filter((f) => f.status === "duplicate");
-      const holder = (saved ?? []).map((s) => ({ s, n: dups.filter((f) => s.datasets.some((d: Json) => d.id === f.dataset_id)).length }))
+      const holder = (saved ?? []).map((s) => ({ s, n: dups.filter((f) => s.datasets.some((d: Json) => d.id === f.import_id)).length }))
         .filter((h) => h.n).sort((a, b) => b.n - a.n)[0]?.s;
       if (holder) setDupAsk({ sid: holder.id, title: holder.title || "Untitled chat", files: dups.map((f) => f.file_name), added: ids.length });
       setTracking(ids);

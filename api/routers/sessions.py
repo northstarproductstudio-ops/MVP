@@ -16,6 +16,7 @@ from api.services.workspace import open_workspace, snapshot_row
 from api.sse import sse_response
 from core.db import tenant_transaction
 from core.llm import LLMClient
+from core.sql import IMPORT_ROW
 
 router = APIRouter(tags=["sessions"])
 
@@ -53,9 +54,9 @@ async def get_session(session_id: str, user: CurrentUser) -> dict[str, Any]:
         s = await cur.fetchone()
         if not s:
             raise HTTPException(404, "chat not found")
-        await cur.execute("""SELECT id::text, file_name, file_size, file_type, type_score, type_source, status,
-                             rows_read, warnings, progress, error, created_at FROM raw.dataset
-                             WHERE session_id=%s ORDER BY created_at""", (session_id,))
+        await cur.execute(f"""SELECT id::text, file_name, file_size, file_type, type_score, type_source, status,
+                              rows_read, warnings, progress, error, created_at FROM ({IMPORT_ROW}) i
+                              WHERE session_id=%s ORDER BY created_at""", (session_id,))
         datasets = [dict(r) for r in await cur.fetchall()]
         await cur.execute("SELECT id::text, role, content, evidence, tool_calls, created_at FROM core.chat_message "
                           "WHERE session_id=%s AND role <> 'tool' ORDER BY created_at", (session_id,))

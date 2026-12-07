@@ -2,17 +2,21 @@
 // Crosswalk are workspace pages; the report viewer is a full page opened from a report card.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, LogIn, Trash2 } from "lucide-react";
-import { api, type Json } from "./api";
+import { api, type BrowseFilters, type Json } from "./api";
 import { getToken, signIn, signOut, supabase, usesDevToken } from "./auth";
 import { dateLabel, type Stage } from "./components/common";
 import { Sidebar, StepRail, TopBar, useTheme, type NavId } from "./components/Shell";
 import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
+import { BrowseScreen } from "./screens/BrowseScreen";
 import { CrosswalkScreen } from "./screens/CrosswalkScreen";
+import { ExportsScreen } from "./screens/ExportsScreen";
 import { ImportScreen } from "./screens/ImportScreen";
 import { MappingScreen } from "./screens/MappingScreen";
 import { PipelineScreen } from "./screens/PipelineScreen";
 import { ReportView } from "./screens/ReportView";
+import { ReviewScreen } from "./screens/ReviewScreen";
+import { ImportsScreen } from "./screens/ImportsScreen";
 import { SavedDataScreen } from "./screens/SavedDataScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 
@@ -25,7 +29,38 @@ type Route =
   | { page: "crosswalk" }
   | { page: "settings" }
   | { page: "pipeline" }
+  // Phase 3 flat routes. Channel, city, period and sku live in the query string, never
+  // in the path, so a filtered view is a link anyone can paste.
+  | { page: "browse"; family: "data" | "links" | "masters"; name: string; filters: BrowseFilters }
+  | { page: "imports"; id?: string }
+  | { page: "review"; queue: string }
+  | { page: "exports"; id?: string }
   | { page: "home" };
+
+const DEFAULT_RELATION = { data: "sellin", links: "listing", masters: "product" } as const;
+const FILTER_KEYS = ["channel", "city", "period", "sku", "q", "include_archived"] as const;
+
+function readFilters(hash: string): BrowseFilters {
+  const qpos = hash.indexOf("?");
+  if (qpos < 0) return {};
+  const p = new URLSearchParams(hash.slice(qpos + 1));
+  const out: BrowseFilters = {};
+  for (const k of FILTER_KEYS) {
+    const v = p.get(k);
+    if (v) (out as Record<string, unknown>)[k] = k === "include_archived" ? v === "true" : v;
+  }
+  return out;
+}
+
+function browseHash(family: string, name: string, f: BrowseFilters): string {
+  const p = new URLSearchParams();
+  for (const k of FILTER_KEYS) {
+    const v = (f as Record<string, unknown>)[k];
+    if (v !== undefined && v !== null && v !== "" && v !== false) p.set(k, String(v));
+  }
+  const q = p.toString();
+  return `#/${family}/${name}${q ? `?${q}` : ""}`;
+}
 
 function parse(): Route {
   const h = window.location.hash;
@@ -37,6 +72,20 @@ function parse(): Route {
   if (h.startsWith("#/crosswalk")) return { page: "crosswalk" };
   if (h.startsWith("#/settings")) return { page: "settings" };
   if (h.startsWith("#/pipeline")) return { page: "pipeline" };
+  m = h.match(/^#\/(data|links|masters)(?:\/([a-z_]+))?/);
+  if (m) {
+    const family = m[1] as "data" | "links" | "masters";
+    return { page: "browse", family, name: m[2] ?? DEFAULT_RELATION[family], filters: readFilters(h) };
+  }
+  m = h.match(/^#\/imports\/([0-9a-f-]+)/);
+  if (m) return { page: "imports", id: m[1] };
+  if (h.startsWith("#/imports")) return { page: "imports" };
+  m = h.match(/^#\/review\/([a-z_]+)/);
+  if (m) return { page: "review", queue: m[1] };
+  if (h.startsWith("#/review")) return { page: "review", queue: "unmatched_items" };
+  m = h.match(/^#\/exports\/([0-9a-f-]+)/);
+  if (m) return { page: "exports", id: m[1] };
+  if (h.startsWith("#/exports")) return { page: "exports" };
   return { page: "home" };
 }
 
@@ -171,6 +220,9 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   const [session, setSession] = useState<Json | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [cwCount, setCwCount] = useState<number | null>(null);
+  // What the one table component can be pointed at, and how much is waiting in Review.
+  const [relations, setRelations] = useState<Record<string, string[]>>({});
+  const [reviewCount, setReviewCount] = useState<number | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const sid = route.page === "chat" || route.page === "report" ? route.sid : null;
@@ -182,7 +234,15 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
 
   const loadSessions = useCallback(() => api.listSessions().then(setSessions), []);
   const loadCw = useCallback(() => api.crosswalk("review").then((c) => setCwCount((c.rows ?? []).length)).catch(() => setCwCount(null)), []);
-  useEffect(() => { loadSessions().catch((e) => setError(e.message)); loadCw(); }, [loadSessions, loadCw]);
+  const loadReview = useCallback(() => api.reviewCounts()
+    .then((r) => setReviewCount((r.queues ?? []).reduce((n: number, q: Json) => n + (q.count ?? 0), 0)))
+    .catch(() => setReviewCount(null)), []);
+  useEffect(() => {
+    loadSessions().catch((e) => setError(e.message));
+    loadCw();
+    loadReview();
+    api.browseFamilies().then(setRelations).catch(() => setRelations({}));
+  }, [loadSessions, loadCw, loadReview]);
 
   const newChat = async () => {
     if (creating.current) return; // one chat per press, even when pressed again while it is being made
@@ -252,10 +312,17 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   }
 
   const active: NavId = route.page === "saved" ? "saved" : route.page === "crosswalk" ? "crosswalk"
-    : route.page === "settings" ? "settings" : route.page === "pipeline" ? "pipeline" : "chats";
+    : route.page === "settings" ? "settings" : route.page === "pipeline" ? "pipeline"
+    : route.page === "browse" ? (route.family === "data" ? "browse" : route.family)
+    : route.page === "imports" ? "imports" : route.page === "review" ? "review"
+    : route.page === "exports" ? "exports" : "chats";
   const datasets: Json[] = session?.datasets ?? [];
   const here = route.page === "saved" ? "Data" : route.page === "crosswalk" ? "Crosswalk"
-    : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline" : session ? (session.title || "New chat") : "Chat";
+    : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline"
+    : route.page === "browse" ? `${route.family[0].toUpperCase()}${route.family.slice(1)} · ${route.name.replace(/_/g, " ")}`
+    : route.page === "imports" ? "Imports" : route.page === "review" ? "Review"
+    : route.page === "exports" ? "Exports"
+    : session ? (session.title || "New chat") : "Chat";
 
   let body;
   if (error) body = <div className="content"><div className="inner"><div className="card"><ErrorBlank text={`This page didn’t load. ${error}`} onAction={() => location.reload()} /></div></div></div>;
@@ -264,6 +331,21 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   else if (route.page === "crosswalk") body = <CrosswalkScreen onChanged={loadCw} />;
   else if (route.page === "settings") body = <SettingsScreen />;
   else if (route.page === "pipeline") body = <PipelineScreen />;
+  else if (route.page === "browse") body = (
+    <BrowseScreen family={route.family} name={route.name} options={relations[route.family] ?? []}
+      filters={route.filters}
+      onFilters={(f) => go(browseHash(route.family, route.name, f))}
+      onRelation={(n) => go(browseHash(route.family, n, route.filters))}
+      onImport={(importId) => go(`#/imports/${importId}`)} />
+  );
+  else if (route.page === "imports") body = (
+    <ImportsScreen id={route.id} sessions={sessions} onOpen={(i) => go(i ? `#/imports/${i}` : "#/imports")}
+      onReview={() => go("#/review")} />
+  );
+  else if (route.page === "review") body = <ReviewScreen queue={route.queue} onQueue={(q) => go(`#/review/${q}`)} />;
+  else if (route.page === "exports") body = (
+    <ExportsScreen id={route.id} onOpen={(e) => go(e ? `#/exports/${e}` : "#/exports")} />
+  );
   else if (route.page !== "chat" || !session) body = <div className="content"><div className="inner"><div className="card"><Loading text="Restoring this chat: messages, cards and where you were." /></div></div></div>;
   else {
     const stage = route.stage;
@@ -297,11 +379,17 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   return (
     <div className="app">
       <Sidebar active={active} workspace={WORKSPACE} sessions={sessions} currentSid={sid} crosswalkCount={cwCount}
+        reviewCount={reviewCount}
         onNav={(n) => {
           if (n === "saved") go("#/saved");
           else if (n === "crosswalk") go("#/crosswalk");
           else if (n === "settings") go("#/settings");
           else if (n === "pipeline") go("#/pipeline");
+          else if (n === "browse") go("#/data");
+          else if (n === "links" || n === "masters") go(`#/${n}`);
+          else if (n === "imports") go("#/imports");
+          else if (n === "review") go("#/review");
+          else if (n === "exports") go("#/exports");
           else { const s = lastChat(sessions); go(s ? chatHash(s) : "#/"); }
         }}
         onChat={(id) => go(`#/s/${id}/ask`)} onNewChat={newChat}

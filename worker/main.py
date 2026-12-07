@@ -163,16 +163,17 @@ def handle(job: queue.Job, conn: Any, pool: Any, store: Store, settings: Any) ->
                     llm = LLMClient(api_key=settings.openrouter_api_key.get_secret_value(), model=settings.llm_model,
                                     base_url=settings.openrouter_base_url,
                                     recorder=agent_recorder(pool, job.company_id))
-                    importer.run_import(conn, store, job.company_id, job.dataset_id, cfg, llm)  # type: ignore[arg-type]
+                    importer.run_import(conn, store, job.company_id, job.import_id, cfg, llm)  # type: ignore[arg-type]
                 else:
-                    importer.run_materialize(conn, store, job.company_id, job.dataset_id, cfg)  # type: ignore[arg-type]
+                    importer.run_materialize(conn, store, job.company_id, job.import_id, cfg)  # type: ignore[arg-type]
                 queue.finish(conn, job.id, "done")
             except Exception as exc:  # noqa: BLE001
                 log.exception("import job failed")
                 conn.rollback()
                 with conn.transaction():
-                    conn.execute("UPDATE raw.dataset SET status='failed', error=%s WHERE id=%s",
-                                 (str(exc)[:1000], job.dataset_id))
+                    conn.execute("UPDATE raw.import_event SET status='failed', error=%s, finished_at=now() "
+                                 "WHERE import_id=%s",
+                                 (str(exc)[:1000], job.import_id))
                 queue.finish(conn, job.id, "failed", str(exc)[:1000])
     finally:
         hb.stop()

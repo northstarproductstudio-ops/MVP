@@ -16,6 +16,7 @@ from core.db import tenant_transaction
 from core.domain.adapters import REGISTRY
 from core.domain.variables import catalogue, categories
 from core.models.imports import MappingSave
+from core.sql import IMPORT_ROW
 from core.storage import upload_key
 
 router = APIRouter(tags=["imports"])
@@ -32,7 +33,7 @@ async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = F
         await cur.execute("SELECT 1 FROM core.chat_session WHERE id=%s", (session_id,))
         if not await cur.fetchone():
             raise HTTPException(404, "chat not found")
-        await cur.execute("SELECT count(*) AS n FROM raw.dataset WHERE session_id=%s AND status NOT IN "
+        await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id=%s AND status NOT IN "
                           "('failed','duplicate')", (session_id,))
         if (await cur.fetchone())["n"] + len(files) > MAX_FILES:
             raise HTTPException(400, f"A chat holds at most {MAX_FILES} files")
@@ -50,12 +51,17 @@ async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = F
             size += len(chunk)
         sha = h.hexdigest()
         async with tenant_transaction(pool(), user.company_id) as cur:
-            await cur.execute("SELECT id::text, file_name FROM raw.dataset WHERE content_sha256=%s AND status NOT IN "
-                              "('failed','duplicate')", (sha,))
+            await cur.execute(
+                """SELECT e.import_id::text AS id, f.original_filename AS file_name
+                   FROM raw.inbox_file f JOIN raw.import_event e ON e.inbox_file_id = f.inbox_file_id
+                   WHERE f.content_sha256=%s AND e.status NOT IN ('failed','duplicate')
+                   ORDER BY e.started_at DESC LIMIT 1""", (sha,))
             dup = await cur.fetchone()
         if dup:
-            out.append({"file_name": name, "status": "duplicate", "dataset_id": dup["id"],
-                        "error": f"Same content as {dup['file_name']}; not imported twice"})
+            # Same bytes: hand back the import that already covers them. No second event,
+            # no rows written. Identity is the content hash, never the filename.
+            out.append({"file_name": name, "status": "duplicate", "import_id": dup["id"],
+                        "error": f"Same content as {dup['file_name']}; returning that import"})
             continue
         key = upload_key(user.company_id, session_id, sha, name)
         await f.seek(0)
@@ -76,23 +82,34 @@ async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = F
                 raise HTTPException(502, "Could not store the file; please retry") from None
         async with tenant_transaction(pool(), user.company_id) as cur:
             await cur.execute(
-                """INSERT INTO raw.dataset (company_id, session_id, file_name, file_size, content_sha256, storage_key)
-                   VALUES (%s,%s,%s,%s,%s,%s) RETURNING id::text""",
-                (user.company_id, session_id, name, size, sha, key))
-            did = (await cur.fetchone())["id"]
-            await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, dataset_id, kind) "
+                """INSERT INTO raw.inbox_file (company_id, content_sha256, byte_size, original_filename, storage_key)
+                   VALUES (%s,%s,%s,%s,%s)
+                   ON CONFLICT (company_id, content_sha256) DO UPDATE SET original_filename = excluded.original_filename
+                   RETURNING inbox_file_id::text""", (user.company_id, sha, size, name, key))
+            fid = (await cur.fetchone())["inbox_file_id"]
+            # mode is 'replace' when this file has been imported before (its earlier import
+            # failed or was itself a duplicate), 'append' the first time.
+            await cur.execute(
+                """INSERT INTO raw.import_event (company_id, inbox_file_id, session_id, mode)
+                   SELECT %s, %s, %s, CASE WHEN EXISTS (SELECT 1 FROM raw.import_event p
+                                                        WHERE p.inbox_file_id = %s)
+                                           THEN 'replace' ELSE 'append' END
+                   RETURNING import_id::text""", (user.company_id, fid, session_id, fid))
+            did = (await cur.fetchone())["import_id"]
+            await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) "
                               "VALUES (%s,%s,%s,'import')", (user.company_id, session_id, did))
-        out.append({"file_name": name, "status": "uploaded", "dataset_id": did, "size": size})
+        out.append({"file_name": name, "status": "uploaded", "import_id": did, "size": size})
     wake_worker()
     return {"files": out}
 
 
-@router.get("/imports/{dataset_id}")
-async def import_progress(dataset_id: str, user: CurrentUser) -> dict[str, Any]:
+@router.get("/imports/{import_id}")
+async def import_progress(import_id: str, user: CurrentUser) -> dict[str, Any]:
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute("""SELECT id::text, file_name, file_size, status, file_type, type_score, type_source,
-                             rows_read, warnings, progress, error, proposal IS NOT NULL AS has_proposal
-                             FROM raw.dataset WHERE id=%s""", (dataset_id,))
+        await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type, type_score, type_source,
+                              rows_read, rows_written, rows_rejected, module, mode, warnings, progress, error,
+                              proposal IS NOT NULL AS has_proposal
+                              FROM ({IMPORT_ROW}) i WHERE id=%s""", (import_id,))
         d = await cur.fetchone()
     if not d:
         raise HTTPException(404, "file not found")
@@ -101,11 +118,11 @@ async def import_progress(dataset_id: str, user: CurrentUser) -> dict[str, Any]:
     return d
 
 
-@router.get("/imports/{dataset_id}/mapping")
-async def get_mapping(dataset_id: str, user: CurrentUser) -> dict[str, Any]:
+@router.get("/imports/{import_id}/mapping")
+async def get_mapping(import_id: str, user: CurrentUser) -> dict[str, Any]:
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute("SELECT id::text, file_name, status, file_type, proposal, rows_read FROM raw.dataset "
-                          "WHERE id=%s", (dataset_id,))
+        await cur.execute(f"SELECT id::text, file_name, status, file_type, proposal, rows_read "
+                          f"FROM ({IMPORT_ROW}) i WHERE id=%s", (import_id,))
         d = await cur.fetchone()
         await cur.execute("SELECT name, category, data_type, tier, level FROM core.variable ORDER BY tier, category, name")
         company_vars = [dict(r) for r in await cur.fetchall()]
@@ -117,7 +134,7 @@ async def get_mapping(dataset_id: str, user: CurrentUser) -> dict[str, Any]:
                       "level": v.level} for v in catalogue().values()}
     for v in company_vars:
         vars_.setdefault(v["name"], v)
-    return {"dataset_id": d["id"], "file_name": d["file_name"], "status": d["status"], "rows_read": d["rows_read"],
+    return {"import_id": d["id"], "file_name": d["file_name"], "status": d["status"], "rows_read": d["rows_read"],
             "proposal": d["proposal"], "variables": list(vars_.values()),
             "categories": sorted(set(categories()) | {v["category"] for v in company_vars}),
             "file_types": [{"key": k, "name": a.name} for k, a in REGISTRY.items()]}
@@ -128,13 +145,16 @@ class TypeFix(BaseModel):
     custom_name: str | None = None
 
 
-@router.patch("/imports/{dataset_id}/type")
-async def set_type(dataset_id: str, body: TypeFix, user: CurrentUser) -> dict[str, Any]:
+@router.patch("/imports/{import_id}/type")
+async def set_type(import_id: str, body: TypeFix, user: CurrentUser) -> dict[str, Any]:
     if body.file_type not in REGISTRY:
         raise HTTPException(400, "unknown file type")
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute("UPDATE raw.dataset SET file_type=%s, type_source='user', status='uploaded', proposal=NULL "
-                          "WHERE id=%s RETURNING session_id::text", (body.file_type, dataset_id))
+        await cur.execute("""UPDATE raw.inbox_file SET detected_template=%s, detection_source='user'
+                             WHERE inbox_file_id = (SELECT inbox_file_id FROM raw.import_event WHERE import_id=%s)""",
+                          (body.file_type, import_id))
+        await cur.execute("UPDATE raw.import_event SET template=%s, status='uploaded', proposal=NULL "
+                          "WHERE import_id=%s RETURNING session_id::text", (body.file_type, import_id))
         r = await cur.fetchone()
         if not r:
             raise HTTPException(404, "file not found")
@@ -142,18 +162,18 @@ async def set_type(dataset_id: str, body: TypeFix, user: CurrentUser) -> dict[st
             await cur.execute("INSERT INTO core.file_type (company_id, key, name, is_custom) VALUES (%s,%s,%s,true) "
                               "ON CONFLICT DO NOTHING", (user.company_id, f"custom:{body.custom_name}",
                                                           body.custom_name))
-        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, dataset_id, kind) VALUES "
-                          "(%s,%s,%s,'import')", (user.company_id, r["session_id"], dataset_id))
+        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) VALUES "
+                          "(%s,%s,%s,'import')", (user.company_id, r["session_id"], import_id))
     wake_worker()
-    return {"dataset_id": dataset_id, "file_type": body.file_type, "status": "uploaded"}
+    return {"import_id": import_id, "file_type": body.file_type, "status": "uploaded"}
 
 
-@router.put("/imports/{dataset_id}/mapping")
-async def save_mapping(dataset_id: str, body: MappingSave, user: CurrentUser) -> dict[str, Any]:
+@router.put("/imports/{import_id}/mapping")
+async def save_mapping(import_id: str, body: MappingSave, user: CurrentUser) -> dict[str, Any]:
     cat = catalogue()
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute("SELECT id::text, session_id::text, file_type, proposal, warnings FROM raw.dataset "
-                          "WHERE id=%s FOR UPDATE", (dataset_id,))
+        await cur.execute("SELECT import_id::text AS id, session_id::text, template AS file_type, proposal, "
+                          "warnings FROM raw.import_event WHERE import_id=%s FOR UPDATE", (import_id,))
         d = await cur.fetchone()
         if not d or not d["proposal"]:
             raise HTTPException(409, "No proposed mapping to save")
@@ -201,9 +221,10 @@ async def save_mapping(dataset_id: str, body: MappingSave, user: CurrentUser) ->
                  f.category, "not_stored" if f.state == "not_stored" or not f.variable else
                  ("custom" if f.state == "custom" else "confirmed"), prop.get("confidence"),
                  Jsonb(prop.get("sample_values") or [])))
-        await cur.execute("UPDATE raw.dataset SET status='mapped', mapping_version_id=%s WHERE id=%s", (vid, dataset_id))
-        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, dataset_id, kind) "
-                          "VALUES (%s,%s,%s,'materialize')", (user.company_id, d["session_id"], dataset_id))
+        await cur.execute("UPDATE raw.import_event SET status='mapped', mapping_version_id=%s WHERE import_id=%s",
+                          (vid, import_id))
+        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) "
+                          "VALUES (%s,%s,%s,'materialize')", (user.company_id, d["session_id"], import_id))
         await cur.execute("SELECT match_method, count(*) AS n FROM core.sku_crosswalk GROUP BY 1")
         cw = {r["match_method"]: r["n"] for r in await cur.fetchall()}
     wake_worker()
@@ -211,7 +232,7 @@ async def save_mapping(dataset_id: str, body: MappingSave, user: CurrentUser) ->
     for f, _ in stored:
         c = cat[f.variable].category if f.variable in cat else (f.category or "Other")
         by_cat[c].append(f.variable)
-    return {"dataset_id": dataset_id, "mapping_version": version, "variables_stored": len(stored),
+    return {"import_id": import_id, "mapping_version": version, "variables_stored": len(stored),
             "categories": len(by_cat), "new_categories": sorted(new_cats), "custom_mappings": custom,
             "fields_not_stored": not_stored,
             "available": [{"category": k, "variables": sorted(set(v))} for k, v in sorted(by_cat.items())],

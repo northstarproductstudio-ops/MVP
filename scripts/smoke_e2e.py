@@ -43,7 +43,7 @@ def main() -> int:
     files = [f for f in sorted(a.data.iterdir()) if f.suffix.lower() in (".csv", ".xlsx")]
     up = c.post(f"/sessions/{sid}/imports",
                 files=[("files", (f.name, f.read_bytes())) for f in files]).raise_for_status().json()
-    ids = [f["dataset_id"] for f in up["files"] if f["status"] == "uploaded"]
+    ids = [f["import_id"] for f in up["files"] if f["status"] == "uploaded"]
     print("uploaded", len(ids), [f["status"] for f in up["files"]])
 
     def wait(status: set[str], timeout: float = 300) -> list[dict[str, Any]]:

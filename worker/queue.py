@@ -30,7 +30,7 @@ WHERE j.id = (
     ORDER BY q.created_at
     FOR UPDATE OF q SKIP LOCKED
     LIMIT 1)
-RETURNING j.id, j.run_id, j.kind, j.session_id, j.company_id, j.dataset_id, j.payload, j.attempt
+RETURNING j.id, j.run_id, j.kind, j.session_id, j.company_id, j.import_id, j.payload, j.attempt
 """
 
 LOCK_KEY_SQL = "SELECT hashtextextended(%s::text, 0) AS k"
@@ -43,7 +43,7 @@ class Job:
     kind: str
     session_id: str
     company_id: str
-    dataset_id: str | None
+    import_id: str | None
     payload: dict[str, Any]
     attempt: int
 
@@ -56,7 +56,7 @@ def claim(conn: psycopg.Connection, worker_id: str) -> Job | None:
     r = dict(row) if not isinstance(row, dict) else row
     return Job(id=str(r["id"]), run_id=str(r["run_id"]) if r["run_id"] else None, kind=r["kind"],
                session_id=str(r["session_id"]), company_id=str(r["company_id"]),
-               dataset_id=str(r["dataset_id"]) if r["dataset_id"] else None,
+               import_id=str(r["import_id"]) if r["import_id"] else None,
                payload=r["payload"] or {}, attempt=int(r["attempt"]))
 
 

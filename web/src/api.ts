@@ -5,6 +5,21 @@ export const API = (import.meta.env.VITE_API_URL as string) || "http://localhost
 
 export type Json = Record<string, any>;
 
+// Channel, city, period and sku are query parameters on every screen, never path segments.
+export type BrowseFilters = {
+  channel?: string; city?: string; period?: string; sku?: string; q?: string;
+  include_archived?: boolean; limit?: number; offset?: number;
+};
+
+const qs = (f: BrowseFilters) => {
+  const p = new URLSearchParams();
+  Object.entries(f).forEach(([k, v]) => {
+    if (v !== undefined && v !== null && v !== "") p.set(k, String(v));
+  });
+  const s = p.toString();
+  return s ? `?${s}` : "";
+};
+
 async function req<T = Json>(path: string, init: RequestInit = {}): Promise<T> {
   const token = await getToken();
   let res: Response;
@@ -67,6 +82,31 @@ export const api = {
     fd.append("file", file, file.name);
     return req("/crosswalk", { method: "POST", body: fd });
   },
+  // Phase 3: one table endpoint behind every data, link and master screen.
+  browseFamilies: () => req<Record<string, string[]>>("/browse"),
+  browse: (family: string, name: string, f: BrowseFilters = {}) =>
+    req(`/browse/${family}/${name}${qs(f)}`),
+  archiveRow: (family: string, name: string, id: string) =>
+    req(`/browse/${family}/${name}/${id}/archive`, { method: "POST" }),
+  createMaster: (name: string, values: Json) =>
+    req(`/browse/masters/${name}`, { method: "POST", body: JSON.stringify({ values }) }),
+  editMaster: (name: string, id: string, values: Json) =>
+    req(`/browse/masters/${name}/${id}`, { method: "PATCH", body: JSON.stringify({ values }) }),
+  reviewCounts: () => req("/review"),
+  reviewQueue: (queue: string, f: BrowseFilters = {}) => req(`/review/${queue}${qs(f)}`),
+  resolveReview: (queue: string, rows: Json[]) =>
+    req(`/review/${queue}/resolve`, { method: "POST", body: JSON.stringify(rows) }),
+  readiness: () => req("/readiness"),
+  // Phase 4: exports are artifacts with a checksum. Generating and delivering are
+  // separate calls because they are separate decisions.
+  exports: (runId?: string) => req(`/exports${runId ? `?run_id=${runId}` : ""}`),
+  exportDetail: (id: string) => req(`/exports/${id}`),
+  generateExport: (runId: string, artifact_type: string, report_version?: number) =>
+    req(`/runs/${runId}/exports`, { method: "POST", body: JSON.stringify({ artifact_type, report_version }) }),
+  deliverExport: (id: string, destination: string, consumer?: string) =>
+    req(`/exports/${id}/deliver`, { method: "POST", body: JSON.stringify({ destination, consumer }) }),
+  exportOutcome: (id: string, status: "acknowledged" | "rejected", reason?: string) =>
+    req(`/exports/${id}/outcome`, { method: "POST", body: JSON.stringify({ status, reason }) }),
   settings: () => req("/settings"),
   setPlanningAgent: (enabled: boolean) =>
     req("/settings/planning-agent", { method: "PUT", body: JSON.stringify({ enabled }) }),

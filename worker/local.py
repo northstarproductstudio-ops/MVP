@@ -39,7 +39,7 @@ def import_folder(files: list[Path], cfg: PlanConfig, crosswalk: pd.DataFrame | 
     sku_master = None
     warns: dict[str, list[str]] = {}
     for f in files:
-        parsed, res = import_file(f, f.name, cfg, dataset_id=str(uuid.uuid5(uuid.NAMESPACE_URL, f.name)))
+        parsed, res = import_file(f, f.name, cfg, import_id=str(uuid.uuid5(uuid.NAMESPACE_URL, f.name)))
         warns[f.name] = [f"type: {parsed.proposal.file_type}"] + res.warnings + parsed.proposal.warnings
         if res.table == "sku_master":
             sku_master = res.frame

@@ -114,18 +114,18 @@ def copy_durable(conn: psycopg.Connection, company_id: str, from_run: str, to_ru
                          f"FROM core.{table} WHERE run_id=%s AND company_id=%s", (to_run, from_run, company_id))
 
 
-def load_table(conn: psycopg.Connection, table: str, company_id: str, dataset_ids: list[str] | None = None
+def load_table(conn: psycopg.Connection, table: str, company_id: str, import_ids: list[str] | None = None
                ) -> pd.DataFrame:
     cols = list(TABLE_COLUMNS[table])
     if table == "sku_crosswalk":
         cols = [c for c in cols if c != "candidates"] + ["candidates"]
-    sel = ", ".join(f"{c}::text" if c in ("dataset_id", "confirmed_by", "confirmed_at", "candidates") else c
+    sel = ", ".join(f"{c}::text" if c in ("import_id", "confirmed_by", "confirmed_at", "candidates") else c
                     for c in cols)
-    if dataset_ids is not None:
+    if import_ids is not None:
         rows = conn.execute(
-            f"SELECT {sel} FROM core.{table} t WHERE company_id=%s AND dataset_id = ANY(%s::uuid[]) "
-            f"ORDER BY (SELECT created_at FROM raw.dataset d WHERE d.id = t.dataset_id), row_no",
-            (company_id, dataset_ids)).fetchall()
+            f"SELECT {sel} FROM core.{table} t WHERE company_id=%s AND import_id = ANY(%s::uuid[]) "
+            f"ORDER BY (SELECT started_at FROM raw.import_event d WHERE d.import_id = t.import_id), row_no",
+            (company_id, import_ids)).fetchall()
     else:
         rows = conn.execute(f"SELECT {sel} FROM core.{table} WHERE company_id=%s", (company_id,)).fetchall()
     return pd.DataFrame([dict(r) for r in rows], columns=cols)

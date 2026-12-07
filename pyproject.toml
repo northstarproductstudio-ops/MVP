@@ -23,6 +23,19 @@ ignore = ["B008", "N999", "UP017", "E731", "B023", "N818", "N806"]
 "core/domain/fenced.py" = ["S608"]
 "api/services/suggestions.py" = ["S608"]
 "scripts/**" = ["E402"]
+"scripts/verify_dimensions.py" = ["S608"]  # constants only; no user input reaches these
+# These interpolate core.sql.IMPORT_ROW, a module constant. Every value is still bound.
+"api/routers/imports.py" = ["S608"]
+"api/routers/sessions.py" = ["S608"]
+"api/services/runs.py" = ["S608"]
+"worker/snapshots.py" = ["S608"]
+# Table and condition names come from the module's own LINKS/QUARANTINE tables.
+"worker/resolve.py" = ["S608"]
+# Relation and column names come from the module's own BROWSE/QUEUES registry,
+# never from the request; every caller value is bound.
+"api/routers/browse.py" = ["S608"]
+# One optional WHERE clause, built from a literal; run_id is bound.
+"api/routers/exports.py" = ["S608"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
