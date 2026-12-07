@@ -115,17 +115,19 @@ async def upload(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict
 
 @router.get("/imports")
 async def list_imports(user: CurrentUser) -> list[dict[str, Any]]:
-    """Every file in the workspace, newest first.
+    """Every import this company has ever attempted, newest first.
 
     An import belongs to the company, not to a chat, so a file uploaded from Import data
-    has no session and appears in no chat's datasets. The mapping screen reads this.
+    has no session and appears in no chat's datasets. The mapping screen and the import
+    history both read this; the history wants the failed attempts too, so nothing is
+    filtered out here.
     """
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type,
-                              rows_read, rows_written, created_at, session_id::text AS session_id,
+        await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type, module, mode,
+                              rows_read, rows_written, rows_rejected, error, created_at, finished_at,
+                              session_id::text AS session_id,
                               proposal IS NOT NULL AS has_proposal
                               FROM ({IMPORT_ROW}) i
-                              WHERE status <> 'duplicate'
                               ORDER BY created_at DESC""")
         rows = [dict(r) for r in await cur.fetchall()]
     for d in rows:
@@ -163,6 +165,7 @@ async def import_progress(import_id: str, user: CurrentUser) -> dict[str, Any]:
     async with tenant_transaction(pool(), user.company_id) as cur:
         await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type, type_score, type_source,
                               rows_read, rows_written, rows_rejected, module, mode, warnings, progress, error,
+                              created_at, finished_at, session_id::text AS session_id,
                               proposal IS NOT NULL AS has_proposal
                               FROM ({IMPORT_ROW}) i WHERE id=%s""", (import_id,))
         d = await cur.fetchone()

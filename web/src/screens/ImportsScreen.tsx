@@ -1,4 +1,9 @@
-// Phase 3: the import event log. One row per attempt at importing a file; the detail says
+// Phase 3: the import event log. Every attempt this company has made at importing a file,
+// including the ones that failed. It reads the company's imports rather than walking the
+// chats: an import belongs to the workspace, and one uploaded from Import data has no chat
+// at all, so assembling this from chats left those out of the history entirely.
+//
+// One row per attempt at importing a file; the detail says
 // which template matched, which mapping was applied, how many rows were written and how
 // many were rejected. A rejected row was quarantined with the step that failed, not
 // dropped; it stays in raw.quarantine_row until the link it needs exists.
@@ -16,14 +21,16 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
 
-  // The event log is assembled from the chats' own import lists: one row per import event.
-  useEffect(() => {
+  // Already newest first from the server.
+  const load = () => {
     setError(null);
-    Promise.all(sessions.map((s) => api.session(s.id).then((full: Json) =>
-      (full.datasets ?? []).map((d: Json) => ({ ...d, session_id: s.id, session_title: s.title })))))
-      .then((all) => setRows(all.flat().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))))
-      .catch((e) => setError(e.message));
-  }, [sessions.map((s) => s.id).join()]); // eslint-disable-line
+    api.listImports().then(setRows).catch((e) => setError(e.message));
+  };
+  useEffect(load, []); // eslint-disable-line
+
+  // A chat's title where the import had one; everything else came in through Import data.
+  const titleOf = (sid: string | null) =>
+    (sid && sessions.find((s) => s.id === sid)?.title) || (sid ? "Untitled chat" : "Workspace");
 
   useEffect(() => {
     if (!id) { setDetail(null); return; }
@@ -60,7 +67,9 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
                         detail.rows_rejected
                           ? <>{fmt(detail.rows_rejected)} <span className="muted">— quarantined, not dropped</span></>
                           : <span className="muted">0</span>} />
+                      <Row label="Imported into" value={titleOf(detail.session_id)} />
                       <Row label="Arrived" value={dateLabel(detail.created_at)} />
+                      {detail.finished_at ? <Row label="Finished" value={dateLabel(detail.finished_at)} /> : null}
                       {detail.error ? <Row label="Error" value={detail.error} /> : null}
                     </tbody>
                   </table>
@@ -80,7 +89,7 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
 
   const query = q.toLowerCase();
   const list = (rows ?? []).filter((r) =>
-    !query || `${r.file_name} ${r.file_type ?? ""} ${r.session_title ?? ""}`.toLowerCase().includes(query));
+    !query || `${r.file_name} ${r.file_type ?? ""} ${r.status} ${titleOf(r.session_id)}`.toLowerCase().includes(query));
 
   return (
     <main className="content">
@@ -89,12 +98,12 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
         <div className="pagehead">
           <div className="stack">
             <h1>Imports</h1>
-            <p className="muted">One row per import event. A file imported twice shows the first event, not a second.</p>
+            <p className="muted">Every import this workspace has attempted, newest first — the ones that failed included. A file imported twice shows the first event, not a second.</p>
           </div>
           <SearchField value={q} onChange={setQ} placeholder="Filter imports" width={220} />
         </div>
         <section className="card">
-          {error ? <ErrorBlank text={`The import log didn’t load. ${error}`} onAction={() => location.reload()} />
+          {error ? <ErrorBlank text={`The import log didn’t load. ${error}`} onAction={load} />
             : !rows ? <Loading text="Loading imports." />
             : !list.length ? <Empty text="No imports yet." />
             : (
@@ -102,7 +111,7 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
                 <div className="tblwrap">
                   <table className="tbl">
                     <thead><tr><th>File</th><th className="ctr">Status</th><th>Template</th><th className="num">Read</th>
-                      <th className="num">Written</th><th className="num">Rejected</th><th>Chat</th><th>Arrived</th></tr></thead>
+                      <th className="num">Written</th><th className="num">Rejected</th><th>Imported into</th><th>Arrived</th></tr></thead>
                     <tbody>
                       {list.map((r) => {
                         const [label, tone] = DATASET_STATUS[r.status] ?? [r.status, "neutral"];
@@ -117,7 +126,7 @@ export function ImportsScreen({ id, sessions, onOpen, tabs }: {
                             <td className="num">{fmt(r.rows_read)}</td>
                             <td className="num">{r.rows_written == null ? "—" : fmt(r.rows_written)}</td>
                             <td className="num">{r.rows_rejected ? fmt(r.rows_rejected) : "—"}</td>
-                            <td className="muted">{r.session_title || "Untitled chat"}</td>
+                            <td className="muted">{titleOf(r.session_id)}</td>
                             <td className="muted">{dateLabel(r.created_at)}</td>
                           </tr>
                         );
