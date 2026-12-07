@@ -217,9 +217,14 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     setSession((s) => (s?.id === sid ? s : null));
     refresh().catch((e) => setError(e.message));
   }, [refresh, route.page === "chat" ? route.stage : route.page]); // eslint-disable-line
-  // keep dataset statuses fresh while files are being stored
+  // Storing happens in the worker, so nothing tells the page when it finishes: ask again
+  // while anything is still in flight. company_data counts the whole workspace, which is
+  // where an import with no chat appears -- watching this chat's own datasets meant a
+  // file imported from Import data left "Storing your files" up for good.
   useEffect(() => {
-    if (!session?.datasets?.some((d: Json) => ["uploaded", "parsing", "mapped"].includes(d.status))) return;
+    const inFlight = (session?.datasets ?? []).some((d: Json) => ["uploaded", "parsing", "mapped"].includes(d.status))
+      || Number(session?.company_data?.storing ?? 0) > 0;
+    if (!inFlight) return;
     const t = setTimeout(() => refresh().catch(() => undefined), 2500);
     return () => clearTimeout(t);
   }, [session, refresh]);
