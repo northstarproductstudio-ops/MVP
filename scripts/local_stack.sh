@@ -90,7 +90,7 @@ VITE_API_URL=http://localhost:8000
 VITE_SUPABASE_URL=http://localhost:54321
 VITE_SUPABASE_ANON_KEY=local-not-a-real-key
 VITE_DEV_TOKEN=$TOKEN
-VITE_WORKSPACE_NAME=The Select Aisle (local)
+VITE_WORKSPACE_NAME=Workspace
 WEBENV
 echo "web/.env written with a 12-hour dev token"
 

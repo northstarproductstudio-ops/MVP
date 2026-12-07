@@ -2,7 +2,7 @@
 --
 -- local_stack.sh loads this after migrations 0001-0007 and before 0008-0012, so the
 -- dimensional backfill has something to derive from and the screens come up populated.
--- It is invented data: three channels, three cities, six SKUs, no client information.
+-- It is invented data: three channels, three cities, six SKUs. No client name appears.
 --
 -- Two deliberate awkward cases, so the review queues are not empty:
 --   * SKU-CHAI-250 appears in the feeds but not in the SKU master  -> product status 'pending'
@@ -12,7 +12,7 @@ BEGIN;
 
 INSERT INTO core.company (id, company_id, name, own_brand_names) VALUES
   ('11111111-1111-1111-1111-111111111111', '11111111-1111-1111-1111-111111111111',
-   'The Select Aisle', ARRAY['Select Aisle']);
+   'Sample Foods', ARRAY['Sample Foods']);
 
 INSERT INTO core.chat_session (id, company_id, title) VALUES
   ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'November plan');
@@ -66,7 +66,7 @@ INSERT INTO core.city_map (company_id, raw_city, city, source) VALUES
   ('11111111-1111-1111-1111-111111111111', 'chennai',         'Chennai',   'seed');
 
 INSERT INTO core.customer_rule (company_id, ord, match, pattern, platform) VALUES
-  ('11111111-1111-1111-1111-111111111111', 1, 'contains', 'select aisle', 'internal'),
+  ('11111111-1111-1111-1111-111111111111', 1, 'contains', 'sample foods', 'internal'),
   ('11111111-1111-1111-1111-111111111111', 2, 'prefix',   'blink',        'blinkit'),
   ('11111111-1111-1111-1111-111111111111', 3, 'prefix',   'swiggy',       'instamart'),
   ('11111111-1111-1111-1111-111111111111', 4, 'prefix',   'zepto',        'zepto');
@@ -75,7 +75,7 @@ INSERT INTO core.customer_map (company_id, customer_name, platform, rule) VALUES
   ('11111111-1111-1111-1111-111111111111', 'Blinkit Commerce Pvt Ltd', 'blinkit',   'prefix:blink'),
   ('11111111-1111-1111-1111-111111111111', 'Swiggy Instamart',         'instamart', 'prefix:swiggy'),
   ('11111111-1111-1111-1111-111111111111', 'Zepto Marketplace',        'zepto',     'prefix:zepto'),
-  ('11111111-1111-1111-1111-111111111111', 'Select Aisle Internal',    'internal',  'contains:select aisle');
+  ('11111111-1111-1111-1111-111111111111', 'Sample Foods Internal',    'internal',  'contains:sample foods');
 
 -- platform item ids per channel. The last row is the unmatched one.
 INSERT INTO core.sku_crosswalk (company_id, platform, platform_item_id, platform_name, sku_code,
@@ -110,7 +110,7 @@ CROSS JOIN LATERAL (
     ('Zepto Marketplace',        'zepto',     'chennai',      'Chennai'),
     ('Blinkit Commerce Pvt Ltd', 'blinkit',   'blr',          'Bangalore'),
     ('Swiggy Instamart',         'instamart', 'secunderabad', 'Hyderabad'),
-    ('Select Aisle Internal',    'internal',  'bengaluru',    'Bangalore')
+    ('Sample Foods Internal',    'internal',  'bengaluru',    'Bangalore')
   ) AS t(customer_name, platform, raw_city, city) OFFSET (n % 6) LIMIT 1
 ) c
 CROSS JOIN LATERAL (
@@ -166,17 +166,17 @@ INSERT INTO core.market_daily (company_id, dataset_id, row_no, platform, market_
                                discount_pct, osa_pct, cat_share_mrp, cat_share_sp, city)
 SELECT '11111111-1111-1111-1111-111111111111', '33333333-3333-3333-3333-333333333333',
        n, x.platform, DATE '2026-09-20' + (n % 8), 'V-' || x.item_id || '-' || n,
-       x.item_id, x.sku_code, x.brand, x.brand = 'Select Aisle', x.category,
+       x.item_id, x.sku_code, x.brand, x.brand = 'Sample Foods', x.category,
        x.item_name, x.pack, round((x.mrp * (40 + n))::numeric, 2), round((x.mrp * 0.88 * (40 + n))::numeric, 2),
        x.mrp, round((x.mrp * 0.88)::numeric, 2), 0.12, round((0.82 + (n % 5) * 0.03)::numeric, 4),
        round((0.08 + (n % 4) * 0.01)::numeric, 6), round((0.07 + (n % 4) * 0.01)::numeric, 6), x.city
 FROM generate_series(1, 16) AS n
 CROSS JOIN LATERAL (
   SELECT * FROM (VALUES
-    ('blinkit',   'BL-1001', 'SKU-MASALA-100', 'Select Aisle', 'Spices',  'Garam Masala 100 g',  '100g',  95.00, 'Bangalore'),
-    ('blinkit',   'BL-1003', 'SKU-GHEE-500',   'Select Aisle', 'Dairy',   'Cow Ghee 500 ml',     '500ml',610.00, 'Bangalore'),
-    ('instamart', 'IM-2002', 'SKU-HONEY-350',  'Select Aisle', 'Pantry',  'Forest Honey 350g',   '350g', 340.00, 'Hyderabad'),
-    ('zepto',     'ZP-3001', 'SKU-ATTA-5KG',   'Select Aisle', 'Staples', 'Chakki Atta 5 kg',    '5kg',  305.00, 'Chennai')
+    ('blinkit',   'BL-1001', 'SKU-MASALA-100', 'Sample Foods', 'Spices',  'Garam Masala 100 g',  '100g',  95.00, 'Bangalore'),
+    ('blinkit',   'BL-1003', 'SKU-GHEE-500',   'Sample Foods', 'Dairy',   'Cow Ghee 500 ml',     '500ml',610.00, 'Bangalore'),
+    ('instamart', 'IM-2002', 'SKU-HONEY-350',  'Sample Foods', 'Pantry',  'Forest Honey 350g',   '350g', 340.00, 'Hyderabad'),
+    ('zepto',     'ZP-3001', 'SKU-ATTA-5KG',   'Sample Foods', 'Staples', 'Chakki Atta 5 kg',    '5kg',  305.00, 'Chennai')
   ) AS t(platform, item_id, sku_code, brand, category, item_name, pack, mrp, city) OFFSET (n % 4) LIMIT 1
 ) x;
 
