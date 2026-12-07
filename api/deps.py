@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Annotated, Any
@@ -64,7 +65,17 @@ def verify_token(token: str) -> dict[str, Any]:
     raise HTTPException(status.HTTP_401_UNAUTHORIZED, "unsupported token algorithm")
 
 
+# Open access. Every request is served as the single company below: no token is
+# asked for and none is checked, so anyone who can reach this API has full read
+# and write access to that company's data. Set PUBLIC_COMPANY_ID to change which
+# company that is; unset AUTH_OPEN (or set it to 0) to go back to real sign-in.
+OPEN_ACCESS = os.environ.get("AUTH_OPEN", "1") not in ("0", "false", "False", "")
+PUBLIC_COMPANY_ID = os.environ.get("PUBLIC_COMPANY_ID", "4e0b36da-5eeb-486b-bec7-d49c0be1fbb6")
+
+
 def current_user(authorization: Annotated[str | None, Header()] = None) -> User:
+    if OPEN_ACCESS:
+        return User(user_id="public", company_id=PUBLIC_COMPANY_ID, email=None)
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "missing bearer token")
     token = authorization.split(" ", 1)[1]

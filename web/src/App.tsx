@@ -1,9 +1,8 @@
 // Shell and routes. A chat runs Import → Map → Plan (planning happens inside Ask); Data and
 // Data mapping are workspace pages; the report viewer is a full page opened from a report card.
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Copy, LogIn, Trash2 } from "lucide-react";
+import { Trash2 } from "lucide-react";
 import { api, type BrowseFilters, type Json } from "./api";
-import { autoSignIn, getToken, signIn, signOut, supabase, usesAutoSignIn, usesDevToken } from "./auth";
 import { dateLabel, type Stage } from "./components/common";
 import { ChatList, useChatPanel } from "./components/ChatList";
 import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
@@ -127,88 +126,9 @@ function useNewBuild(): boolean {
 }
 
 export default function App() {
-  const [authed, setAuthed] = useState<boolean | null>(null);
+  // Open access: the API asks for no token, so the app opens straight into the workspace.
   const theme = useTheme();
-  useEffect(() => {
-    let alive = true;
-    (async () => {
-      let t = await getToken();
-      if (!t && usesAutoSignIn) {
-        await autoSignIn();
-        t = await getToken();
-      }
-      if (alive) setAuthed(Boolean(t));
-    })();
-    const sub = supabase?.auth.onAuthStateChange((_e, s) => setAuthed(Boolean(s) || usesDevToken));
-    return () => { alive = false; sub?.data.subscription.unsubscribe(); };
-  }, []);
-  if (authed === null) return <div className="signin-page"><main className="signin"><Loading text={usesAutoSignIn ? "Opening your workspace." : "Checking your session."} rows={2} /></main></div>;
-  if (!authed) return <SignIn onDone={() => setAuthed(true)} />;
   return <Workspace theme={theme} />;
-}
-
-// S-01: idle, submitting (Cancel after 10 s), rejected, service unavailable.
-function SignIn({ onDone }: { onDone: () => void }) {
-  const [email, setEmail] = useState("");
-  const [pw, setPw] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [slow, setSlow] = useState(false);
-  const cancelled = useRef(false);
-  const unavailable = !supabase && !usesDevToken;
-  const ref = "AUTH-CONFIG";
-
-  const submit = async () => {
-    setErr(null);
-    setBusy(true);
-    setSlow(false);
-    cancelled.current = false;
-    const t = setTimeout(() => setSlow(true), 10000);
-    try {
-      await signIn(email, pw);
-      if (!cancelled.current) onDone();
-    } catch (x: any) {
-      if (!cancelled.current) setErr(/invalid/i.test(x.message) ? `${email || "This account"} couldn't be signed in. Check the email and password, or ask your admin to add you to this workspace.` : x.message);
-    } finally {
-      clearTimeout(t);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="signin-page">
-      <main className="signin">
-        <h1>Demand Planning</h1>
-        <p className="muted" style={{ marginBottom: unavailable || err ? 8 : 16 }}>Plan monthly purchase orders for quick-commerce channels from your own sales exports.</p>
-        {unavailable ? (
-          <>
-            <div role="alert" className="banner crit" style={{ flexDirection: "column" }}>
-              <span>Sign-in is unavailable — this workspace is missing its connection settings. Send your admin reference {ref}.</span>
-              <span className="row between" style={{ padding: "6px 8px", background: "var(--surface)", borderRadius: 4, width: "100%" }}>
-                <code className="mono t-small">{ref}</code>
-                <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(ref)}>Copy reference</Button>
-              </span>
-            </div>
-            <Button variant="primary" size="lg" disabled reason="Sign-in can't start until an admin adds the connection settings." className="lg">Sign in with your work account</Button>
-          </>
-        ) : (
-          <form className="stack g8" onSubmit={(e) => { e.preventDefault(); if (!busy) submit(); }}>
-            {err && <Banner tone="crit" role="alert">{err}</Banner>}
-            <label className="stack"><span className="t-small muted">Work email</span>
-              <span className="field block"><input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required /></span></label>
-            <label className="stack"><span className="t-small muted">Password</span>
-              <span className="field block"><input type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} required /></span></label>
-            <Button type="submit" variant="primary" size="lg" icon={LogIn} busy={busy} className="lg">{busy ? "Signing in" : err ? "Sign in with another account" : "Sign in with your work account"}</Button>
-            {busy && slow && (
-              <span role="status" className="t-small muted" style={{ textAlign: "center" }}>
-                Waiting for your account to confirm. <button type="button" className="linkbtn" onClick={() => { cancelled.current = true; setBusy(false); }}>Cancel</button>
-              </span>
-            )}
-          </form>
-        )}
-      </main>
-    </div>
-  );
 }
 
 function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof useTheme> }) {
@@ -381,7 +301,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
           else { const s = lastChat(sessions); go(s ? chatHash(s) : "#/"); }
         }}
         theme={theme} onTheme={toggleTheme}
-        onSignOut={usesDevToken || usesAutoSignIn ? undefined : () => signOut().then(() => location.reload())} />
+        onSignOut={undefined} />
       {route.page === "chat" && (
         <ChatList sessions={sessions} currentSid={sid} open={panelOpen} onToggle={setPanelOpen}
           onOpen={(id: string) => go(`#/s/${id}/ask`)} onNew={newChat}
