@@ -77,6 +77,11 @@ async def get_session(session_id: str, user: CurrentUser) -> dict[str, Any]:
     return {**dict(s), "datasets": datasets, "messages": messages, "runs": runs, "company_data": company}
 
 
+# The longest pause inside one upload. Comfortably over the few seconds it takes to
+# write a dozen rows, comfortably under the pause between two deliberate uploads.
+BATCH_GAP_SECONDS = 120
+
+
 class ChosenImports(BaseModel):
     import_ids: list[str]
 
@@ -103,14 +108,21 @@ async def session_imports(session_id: str, user: CurrentUser) -> dict[str, Any]:
                               ORDER BY i.created_at DESC, i.file_name""", (session_id,))
         files = [dict(r) for r in await cur.fetchall()]
     chosen = bool(row["imports_chosen"])
-    # An upload is one batch: the files that arrived together, to the second.
+    # An upload is one batch. The rows of one POST are not written at the same instant --
+    # eight files land over a few seconds -- so a batch is a run of files with no real gap
+    # between them, not files sharing a timestamp. Rounding to the minute would have the
+    # same fault one level up: 18:55:59 and 18:56:01 are one upload, not two.
     batches: list[dict[str, Any]] = []
     for f in files:
-        key = f["created_at"].replace(microsecond=0) if f["created_at"] else None
-        if batches and batches[-1]["at"] == key:
+        at = f["created_at"]
+        prev = batches[-1]["files"][-1]["created_at"] if batches else None
+        # files come newest first, so prev is the newer one
+        together = (at is not None and prev is not None
+                    and (prev - at).total_seconds() <= BATCH_GAP_SECONDS)
+        if together:
             batches[-1]["files"].append(f)
         else:
-            batches.append({"at": key, "files": [f]})
+            batches.append({"at": at, "files": [f]})
     for b in batches:
         b["at"] = b["at"].isoformat() if b["at"] else None
         b["selected"] = all(f["selected"] for f in b["files"]) if chosen else True
