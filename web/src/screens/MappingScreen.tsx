@@ -9,9 +9,10 @@ type Row = Json & { did: string; file: string; key: string; n: number; orig: Jso
 
 const MAPPABLE = ["parsed", "mapped", "ready"];
 
-export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSavedData, onRefresh }: {
+export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSavedData, onRefresh, focusField }: {
   datasets: Json[]; onSaved: () => Promise<void> | void; onCrosswalk: () => void;
   onImport: () => void; onSavedData: () => void; onRefresh: () => Promise<void>;
+  focusField?: string;
 }) {
   const parsed = datasets.filter((d) => MAPPABLE.includes(d.status));
   const ids = parsed.map((d) => d.id).join();
@@ -25,6 +26,17 @@ export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSave
   const [error, setError] = useState<string | null>(null);
   const [loadErr, setLoadErr] = useState<string | null>(null);
   const [jump, setJump] = useState<string | null>(null);
+
+  // Arriving from Data mapping with a field in the hash: open its file, select it, and let
+  // the jump below scroll to it. Same path the footer link takes.
+  useEffect(() => {
+    if (!focusField) return;
+    const did = focusField.split("|")[0];
+    if (!parsed.some((d) => d.id === did)) return;
+    setFile(did);
+    setSel(focusField);
+    setJump(focusField);
+  }, [focusField, ids]); // eslint-disable-line
 
   // After the footer link picks a field, bring its row into view once that file has rendered.
   useEffect(() => {

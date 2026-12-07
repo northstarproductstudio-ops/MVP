@@ -1,13 +1,14 @@
 // S-05: datasets kept across chats. Each chat's imported files form one dataset.
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { MessageSquare, Plus, Upload } from "lucide-react";
 import { api, type Json } from "../api";
 import { DATASET_STATUS, dateLabel, fmt, monthLabel, PLATFORMS_OF } from "../components/common";
 import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
 
-export function SavedDataScreen({ sessions, onOpen, onPlan, onNewChat }: {
+export function SavedDataScreen({ sessions, onOpen, onPlan, onNewChat, tabs }: {
   sessions: Json[];
-  onOpen: (sid: string, stage: "import" | "map" | "ask") => void; onPlan: (sid: string) => void; onNewChat: () => void;
+  onOpen: (sid: string, stage: "import" | "map" | "ask") => void; onPlan: (sid: string) => void;
+  onNewChat: () => void; tabs?: ReactNode;
 }) {
   const [detail, setDetail] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -29,8 +30,9 @@ export function SavedDataScreen({ sessions, onOpen, onPlan, onNewChat }: {
   return (
     <main className="content">
       <div className="inner">
+        {tabs}
         <div className="pagehead">
-          <div className="stack"><h1>Data</h1><p className="muted">Datasets kept across chats. Reuse one in a new plan without importing again.</p></div>
+          <div className="stack"><h1>Import data</h1><p className="muted">Datasets kept across chats. Reuse one in a new plan without importing again.</p></div>
           <span className="row"><SearchField value={q} onChange={setQ} placeholder="Filter datasets" width={220} /><Button variant="primary" icon={Upload} onClick={onNewChat}>Upload a dataset</Button></span>
         </div>
 

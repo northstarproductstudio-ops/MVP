@@ -17,12 +17,37 @@ INSERT INTO core.company (id, company_id, name, own_brand_names) VALUES
 INSERT INTO core.chat_session (id, company_id, title) VALUES
   ('22222222-2222-2222-2222-222222222222', '11111111-1111-1111-1111-111111111111', 'November plan');
 
+-- One field is left on needs_decision on purpose: it is what the Data mapping tab's
+-- "missing variable mapping" list is there to surface, and what Show field jumps to.
 INSERT INTO raw.dataset (id, company_id, session_id, file_name, content_sha256, storage_key,
-                         file_type, status, rows_read) VALUES
+                         file_type, status, rows_read, proposal) VALUES
   ('33333333-3333-3333-3333-333333333333', '11111111-1111-1111-1111-111111111111',
    '22222222-2222-2222-2222-222222222222', 'sales-orders-sep.csv',
    'a1b2c3d4e5f60718293a4b5c6d7e8f901a2b3c4d5e6f708192a3b4c5d6e7f801',
-   'uploads/local/sales-orders-sep.csv', 'erp_sales_orders', 'ready', 36);
+   'uploads/local/sales-orders-sep.csv', 'erp_sales_orders', 'parsed', 36,
+   '{
+     "file_type": "erp_sales_orders", "type_confidence": 0.97, "type_source": "adapter",
+     "sheets": [{"sheet": "Sheet1", "header_row": 1, "use": true}],
+     "fields": [
+       {"sheet": "Sheet1", "source_field": "SalesOrder ID", "variable": "so_id", "state": "confirmed",
+        "confidence": 1.0, "inferred_type": "text", "sample_values": ["SO-1", "SO-2"]},
+       {"sheet": "Sheet1", "source_field": "Order Date", "variable": "order_date", "state": "confirmed",
+        "confidence": 1.0, "inferred_type": "date", "sample_values": ["2026-09-01", "2026-09-02"]},
+       {"sheet": "Sheet1", "source_field": "Customer Name", "variable": "customer_name",
+        "state": "confirmed", "confidence": 1.0, "inferred_type": "text",
+        "sample_values": ["Blinkit Commerce Pvt Ltd"]},
+       {"sheet": "Sheet1", "source_field": "SKU", "variable": "sku_code", "state": "confirmed",
+        "confidence": 1.0, "inferred_type": "text", "sample_values": ["SKU-MASALA-100"]},
+       {"sheet": "Sheet1", "source_field": "QuantityOrdered", "variable": "qty_ordered",
+        "state": "confirmed", "confidence": 1.0, "inferred_type": "integer", "sample_values": ["120", "64"]},
+       {"sheet": "Sheet1", "source_field": "Ship City", "variable": "ship_city", "state": "confirmed",
+        "confidence": 0.92, "inferred_type": "text", "sample_values": ["Bengaluru", "Chennai"]},
+       {"sheet": "Sheet1", "source_field": "Warehouse Note", "variable": null,
+        "state": "needs_decision", "confidence": 0.0, "inferred_type": "text",
+        "sample_values": ["pick bay 4", "fragile", "split shipment"],
+        "note": "No variable matches this column"}
+     ]
+   }'::jsonb);
 
 INSERT INTO core.sku_master (company_id, dataset_id, sku_code, item_name, plan_category, mrp,
                              ean, pack_size, case_size, moq) VALUES

@@ -1,9 +1,10 @@
 // S-06: match each platform item ID to one of your SKU codes. Confirmed matches apply to every plan.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Download, TriangleAlert, Upload } from "lucide-react";
 import { api, download, type Json } from "../api";
 import { fmt } from "../components/common";
 import { Banner, Button, Empty, ErrorBlank, Loading, NoResults, SearchField, SelectField, Toast } from "../components/ui";
+import { MissingVariables } from "./MissingVariables";
 
 type Filter = "all" | "unmatched" | "low" | "confirmed";
 const METHOD: Record<string, string> = {
@@ -15,7 +16,9 @@ const candsOf = (r: Json): Json[] => (typeof r.candidates === "string" ? JSON.pa
 const isConfirmed = (r: Json) => Boolean(r.confirmed_at) || ["ean", "manual"].includes(r.match_method);
 const kindOf = (r: Json): Filter => (isConfirmed(r) ? "confirmed" : r.match_method === "unmatched" ? "unmatched" : r.match_method === "review" ? "low" : "all");
 
-export function CrosswalkScreen({ onChanged }: { onChanged: () => void }) {
+export function CrosswalkScreen({ onChanged, tabs, sessions, onOpenField }: {
+  onChanged: () => void; tabs?: ReactNode; sessions?: Json[]; onOpenField?: (sid: string, key: string) => void;
+}) {
   const [rows, setRows] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [filter, setFilter] = useState<Filter | null>(null);
@@ -71,6 +74,8 @@ export function CrosswalkScreen({ onChanged }: { onChanged: () => void }) {
   return (
     <main className="content">
       <div className="inner" style={{ gap: 14 }}>
+        {tabs}
+        {sessions && onOpenField ? <MissingVariables sessions={sessions} onOpenField={onOpenField} /> : null}
         <div className="pagehead">
           <div className="stack"><h1>Data mapping · {fmt(needs)} to review</h1><p className="muted">Match each platform item ID to one of your SKU codes. Confirmed matches are used in every plan from now on.</p></div>
           <span className="row">

@@ -1,14 +1,14 @@
 // Global shell: 232/64 left nav, 56 top bar with breadcrumb, 48 step rail on Import, Map, Plan.
 import { useEffect, useState } from "react";
 import {
-  ArrowLeftRight, CircleHelp, CircleUser, Database, Inbox, LogOut,
+  CircleHelp, CircleUser, Database, Inbox, LogOut,
   MessageSquare, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, Table2, Trash2, Workflow,
 } from "lucide-react";
 import type { Json } from "../api";
 import { IconButton } from "./ui";
 
-export type NavId = "chats" | "saved" | "crosswalk" | "settings" | "pipeline"
+export type NavId = "chats" | "saved" | "settings" | "pipeline"
   | "browse" | "io";
 
 // chats share a title, so each row carries when it was started: a time today, else the date
@@ -56,12 +56,11 @@ export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCoun
         <IconButton icon={collapsed ? PanelLeftOpen : PanelLeftClose} label={collapsed ? "Expand navigation" : "Collapse navigation"} size="sm" onClick={() => setCollapsed(!collapsed)} />
       </div>
       <div className="stack" style={{ gap: 2 }}>
-        <NavItem icon={Database} label="Import Data" active={active === "saved"} onClick={() => onNav("saved")} />
+        <NavItem icon={Database} label="Import Data" active={active === "saved"} count={crosswalkCount} onClick={() => onNav("saved")} />
         <NavItem icon={MessageSquare} label="Chats" active={active === "chats"} onClick={() => onNav("chats")} />
         <NavItem icon={Workflow} label="Pipeline" active={active === "pipeline"} onClick={() => onNav("pipeline")} />
         <NavItem icon={Table2} label="Modules" active={active === "browse"} onClick={() => onNav("browse")} />
         <NavItem icon={Inbox} label="History" active={active === "io"} onClick={() => onNav("io")} />
-        <NavItem icon={ArrowLeftRight} label="Data mapping" active={active === "crosswalk"} count={crosswalkCount} onClick={() => onNav("crosswalk")} />
         <NavItem icon={Settings} label="Settings" active={active === "settings"} onClick={() => onNav("settings")} />
       </div>
       {!collapsed && (

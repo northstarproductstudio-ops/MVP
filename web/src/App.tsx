@@ -22,10 +22,9 @@ import { SettingsScreen } from "./screens/SettingsScreen";
 const WORKSPACE = (import.meta.env.VITE_WORKSPACE_NAME as string) || "Workspace";
 
 type Route =
-  | { page: "chat"; sid: string; stage: Stage }
+  | { page: "chat"; sid: string; stage: Stage; field?: string }
   | { page: "report"; sid: string; rid: string }
-  | { page: "saved" }
-  | { page: "crosswalk" }
+  | { page: "data"; tab: "import" | "mapping"; field?: string }
   | { page: "settings" }
   | { page: "pipeline" }
   // Phase 3 flat routes. Channel, city, period and sku live in the query string, never
@@ -63,10 +62,12 @@ function parse(): Route {
   const h = window.location.hash;
   let m = h.match(/^#\/s\/([0-9a-f-]+)\/report\/([0-9a-f-]+)/);
   if (m) return { page: "report", sid: m[1], rid: m[2] };
-  m = h.match(/^#\/s\/([0-9a-f-]+)\/(import|map|ask)/);
-  if (m) return { page: "chat", sid: m[1], stage: m[2] as Stage };
-  if (h.startsWith("#/saved")) return { page: "saved" };
-  if (h.startsWith("#/crosswalk")) return { page: "crosswalk" };
+  m = h.match(/^#\/s\/([0-9a-f-]+)\/(import|map|ask)(?:\?field=([^&]+))?/);
+  if (m) return { page: "chat", sid: m[1], stage: m[2] as Stage,
+                  field: m[3] ? decodeURIComponent(m[3]) : undefined };
+  // Import and the mapping review are one module with two tabs. The old paths still land.
+  if (h.startsWith("#/crosswalk") || h.startsWith("#/data/mapping")) return { page: "data", tab: "mapping" };
+  if (h.startsWith("#/saved") || h.startsWith("#/data")) return { page: "data", tab: "import" };
   if (h.startsWith("#/settings")) return { page: "settings" };
   if (h.startsWith("#/pipeline")) return { page: "pipeline" };
   m = h.match(/^#\/modules(?:\/([a-z_]+))?/);
@@ -294,12 +295,12 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
       onEditLine={(text) => { setDraft(text); go(`#/s/${route.sid}/ask`); }} />;
   }
 
-  const active: NavId = route.page === "saved" ? "saved" : route.page === "crosswalk" ? "crosswalk"
+  const active: NavId = route.page === "data" ? "saved"
     : route.page === "settings" ? "settings" : route.page === "pipeline" ? "pipeline"
     : route.page === "browse" ? "browse"
     : route.page === "io" ? "io" : "chats";
   const datasets: Json[] = session?.datasets ?? [];
-  const here = route.page === "saved" ? "Data" : route.page === "crosswalk" ? "Data mapping"
+  const here = route.page === "data" ? (route.tab === "import" ? "Import data" : "Import data · Data mapping")
     : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline"
     : route.page === "browse" ? `Modules · ${modules.find((m) => m.name === route.name)?.label ?? route.name}`
     : route.page === "io" ? (route.tab === "imports" ? "Import / Export · Import" : "Import / Export · Export")
@@ -307,9 +308,21 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
 
   let body;
   if (error) body = <div className="content"><div className="inner"><div className="card"><ErrorBlank text={`This page didn’t load. ${error}`} onAction={() => location.reload()} /></div></div></div>;
-  else if (route.page === "saved") body = <SavedDataScreen sessions={sessions} onOpen={(id, st) => go(`#/s/${id}/${st}`)} onNewChat={newChat}
-    onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />;
-  else if (route.page === "crosswalk") body = <CrosswalkScreen onChanged={loadCw} />;
+  else if (route.page === "data") {
+    const tabs = (
+      <div className="tabs" role="tablist" aria-label="Import and mapping">
+        {([["import", "Import"], ["mapping", "Data mapping"]] as const).map(([t, lbl]) => (
+          <button key={t} type="button" role="tab" className="tab" aria-selected={t === route.tab}
+            onClick={() => go(t === "import" ? "#/data" : "#/data/mapping")}>{lbl}</button>
+        ))}
+      </div>
+    );
+    body = route.tab === "import"
+      ? <SavedDataScreen sessions={sessions} tabs={tabs} onOpen={(id, st) => go(`#/s/${id}/${st}`)} onNewChat={newChat}
+          onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />
+      : <CrosswalkScreen onChanged={loadCw} tabs={tabs} sessions={sessions}
+          onOpenField={(sid, key) => go(`#/s/${sid}/map?field=${encodeURIComponent(key)}`)} />;
+  }
   else if (route.page === "settings") body = <SettingsScreen />;
   else if (route.page === "pipeline") body = <PipelineScreen />;
   else if (route.page === "browse") body = (
@@ -339,12 +352,12 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
       <>
         {stage === "import" && <ImportScreen sessionId={session.id} datasets={datasets} sessions={sessions} onRefresh={refresh}
           onContinue={() => go(`#/s/${sid}/map`)} onUseSaved={(id) => go(`#/s/${id}/map`)} />}
-        {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/crosswalk")}
-          onImport={() => go(`#/s/${sid}/import`)} onSavedData={() => go("#/saved")} onRefresh={refresh}
+        {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/data/mapping")}
+          onImport={() => go(`#/s/${sid}/import`)} onSavedData={() => go("#/data")} onRefresh={refresh} focusField={route.field}
           onSaved={async () => { await refresh(); loadCw(); go(`#/s/${sid}/ask`); }} />}
         {stage === "ask" && <AskScreen session={session} crosswalkCount={cwCount} pendingQuestion={pending} draft={draft}
           onConsumed={() => { setPending(null); setDraft(null); }} onOpenReport={(rid) => go(`#/s/${sid}/report/${rid}`)}
-          onGoImport={() => go(`#/s/${sid}/import`)} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/crosswalk")} onTitle={loadSessions} />}
+          onGoImport={() => go(`#/s/${sid}/import`)} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/data/mapping")} onTitle={loadSessions} />}
       </>
     );
   }
@@ -353,8 +366,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     <div className="app">
       <Sidebar active={active} workspace={WORKSPACE} sessions={sessions} currentSid={sid} crosswalkCount={cwCount}
         onNav={(n) => {
-          if (n === "saved") go("#/saved");
-          else if (n === "crosswalk") go("#/crosswalk");
+          if (n === "saved") go("#/data");
           else if (n === "settings") go("#/settings");
           else if (n === "pipeline") go("#/pipeline");
           else if (n === "browse") go("#/modules");
