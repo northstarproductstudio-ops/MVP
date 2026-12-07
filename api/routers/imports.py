@@ -98,13 +98,16 @@ async def upload(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict
                    RETURNING import_id::text""", (user.company_id, fid, session_id, fid))
             did = (await cur.fetchone())["import_id"]
             # meta.job_queue.session_id is the chat lock the worker serialises on, not
-            # ownership; an import with no chat borrows the company's oldest.
+            # ownership: no import job ever reads it. An import with no chat borrows the
+            # company's oldest, and a workspace with no chat at all locks on the company
+            # itself -- there is nothing to borrow, and falling through to NULL made the
+            # very first import into a new workspace fail on a not-null constraint.
             await cur.execute(
                 """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
                    SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
                                                   WHERE company_id = meta.current_company()
-                                                  ORDER BY created_at LIMIT 1)), %s, 'import'""",
-                (user.company_id, session_id, did))
+                                                  ORDER BY created_at LIMIT 1), %s::uuid), %s, 'import'""",
+                (user.company_id, session_id, user.company_id, did))
         out.append({"file_name": name, "status": "uploaded", "import_id": did, "size": size})
     wake_worker()
     return {"files": out}
@@ -218,7 +221,7 @@ async def set_type(import_id: str, body: TypeFix, user: CurrentUser) -> dict[str
             """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
                SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
                                                   WHERE company_id = meta.current_company()
-                                                  ORDER BY created_at LIMIT 1)), %s, 'import'""", (user.company_id, r["session_id"], import_id))
+                                                  ORDER BY created_at LIMIT 1), %s::uuid), %s, 'import'""", (user.company_id, r["session_id"], user.company_id, import_id))
     wake_worker()
     return {"import_id": import_id, "file_type": body.file_type, "status": "uploaded"}
 
@@ -282,7 +285,7 @@ async def save_mapping(import_id: str, body: MappingSave, user: CurrentUser) -> 
             """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
                SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
                                                   WHERE company_id = meta.current_company()
-                                                  ORDER BY created_at LIMIT 1)), %s, 'materialize'""", (user.company_id, d["session_id"], import_id))
+                                                  ORDER BY created_at LIMIT 1), %s::uuid), %s, 'materialize'""", (user.company_id, d["session_id"], user.company_id, import_id))
         await cur.execute("SELECT match_method, count(*) AS n FROM core.sku_crosswalk GROUP BY 1")
         cw = {r["match_method"]: r["n"] for r in await cur.fetchall()}
     wake_worker()
