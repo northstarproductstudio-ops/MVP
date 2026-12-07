@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from core.domain import entity_resolution as er
 from core.domain.snapshot import DATA_TABLES, MAP_TABLES, PLAN_TABLES, Snapshot, build_snapshot
 from core.plan_config import PlanConfig
-from core.sql import IMPORT_ROW, excluded_imports
+from core.sql import IMPORT_ROW, excluded_imports, session_scope
 from core.storage import Store, snapshot_key
 from worker.repo import load_table
 
@@ -29,17 +29,22 @@ def company_rules(conn: psycopg.Connection, company_id: str) -> tuple[list[er.Cu
 
 def ready_datasets(conn: psycopg.Connection, company_id: str, session_id: str | None = None
                    ) -> list[dict[str, Any]]:
-    """Every ready import the company has, whichever chat it arrived in.
+    """The ready imports this chat is working from.
 
-    Data belongs to the company, not to the conversation that happened to upload it: a
-    chat asks about everything imported, and a file imported in one chat is available to
-    the next. session_id is kept for callers that still name one, and ignored.
+    Data still belongs to the company, not to the conversation that uploaded it, but a
+    chat chooses which of it to read. A chat that has not chosen reads all of it, which
+    is what every chat did before the choice existed.
     """
-    _ = session_id
+    if session_id is None:
+        return [dict(r) for r in conn.execute(
+            f"SELECT id::text, file_type, created_at FROM ({IMPORT_ROW}) i WHERE company_id=%s "
+            f"AND status='ready' AND i.id::text <> ALL ({excluded_imports('%s::uuid')}) "
+            "ORDER BY created_at, id", (company_id, company_id)).fetchall()]
     return [dict(r) for r in conn.execute(
         f"SELECT id::text, file_type, created_at FROM ({IMPORT_ROW}) i WHERE company_id=%s "
         f"AND status='ready' AND i.id::text <> ALL ({excluded_imports('%s::uuid')}) "
-        "ORDER BY created_at, id", (company_id, company_id)).fetchall()]
+        f"AND {session_scope('%s::uuid')} "
+        "ORDER BY created_at, id", (company_id, company_id, session_id, session_id)).fetchall()]
 
 
 def snapshot_is_current(conn: psycopg.Connection, company_id: str, session_id: str) -> str | None:

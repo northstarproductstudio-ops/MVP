@@ -44,3 +44,16 @@ coalesce((SELECT array(SELECT jsonb_array_elements_text(cv.config->'imports'->'e
 
 # Back-compat for call sites that run inside tenant_transaction.
 EXCLUDED_IMPORTS = excluded_imports()
+
+
+# The imports a chat is working from. A chat that has never chosen reads the whole
+# workspace; once it has, it reads exactly what it picked, even if that is nothing.
+# Pair it with EXCLUDED_IMPORTS: hidden files stay hidden whatever a chat selects.
+#
+#   API    f"... AND {session_scope('%(sid)s')}"
+#   worker f"... AND {session_scope('%s::uuid')}"   + session_id arg (twice)
+def session_scope(session: str) -> str:
+    return f"""(
+  NOT (SELECT coalesce(bool_or(s.imports_chosen), false) FROM core.chat_session s WHERE s.id = {session})
+  OR i.id IN (SELECT si.import_id FROM core.session_import si WHERE si.session_id = {session})
+)"""

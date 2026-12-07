@@ -14,7 +14,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from core.domain.variables import hard_variables
-from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW
+from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW, session_scope
 from worker.steps import SECTIONS, steps_manifest
 
 
@@ -77,11 +77,14 @@ async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
     # mapped in any chat lets every chat plan. Only the "already running" check below stays
     # per chat, because that is about this conversation, not about the data.
     await cur.execute(f"SELECT id::text, file_type, mapping_version_id::text AS mv FROM ({IMPORT_ROW}) i "
-                      f"WHERE status='ready' AND i.id::text <> ALL ({EXCLUDED_IMPORTS})")
+                      f"WHERE status='ready' AND i.id::text <> ALL ({EXCLUDED_IMPORTS}) "
+                      f"AND {session_scope('%(sid)s::uuid')}", {"sid": session_id})
     ready = await cur.fetchall()
     sales = [r for r in ready if r["file_type"] == "erp_sales_orders"]
     if not sales:
-        raise PreconditionError("A plan needs at least one ready sales-order file (Zoho). Import and map one first.")
+        raise PreconditionError(
+            "This chat has no ready sales-order file (Zoho) among the imports it is set to use. "
+            "Pick the imports for this chat in the panel beside it, or import and map one first.")
     await cur.execute("SELECT DISTINCT variable FROM core.field_mapping WHERE version_id = ANY(%s::uuid[]) "
                       "AND state IN ('confirmed','recognised','proposed','new_category','custom')",
                       ([r["mv"] for r in sales if r["mv"]],))

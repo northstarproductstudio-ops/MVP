@@ -5,6 +5,7 @@ import { Trash2 } from "lucide-react";
 import { api, type BrowseFilters, type Json } from "./api";
 import { dateLabel, type Stage } from "./components/common";
 import { ChatList, useChatPanel } from "./components/ChatList";
+import { SessionImports } from "./components/SessionImports";
 import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
 import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
@@ -349,6 +350,9 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
         )}
         {body}
       </div>
+      {route.page === "chat" && sid && (
+        <SessionImports sessionId={sid} onChanged={refresh} />
+      )}
       {delAsk && (
         <Dialog title="Delete this chat?" onClose={() => setDelAsk(null)}
           footer={<><Button onClick={() => setDelAsk(null)}>Cancel</Button>

@@ -19,10 +19,15 @@ MIGRATIONS = ROOT / "migrations"
 # to carry one, it is written down here rather than quietly skipped.
 LEGACY_MONEY_WITHOUT_CURRENCY: dict[str, set[str]] = {}
 
-# The one hard delete the app layer still exposes. Unresolved: does deleting a chat
-# session become an archive? Pinned here so a second one cannot appear unnoticed.
+# The hard deletes the app layer exposes. Unresolved: does deleting a chat session become
+# an archive? Pinned here so another one cannot appear unnoticed.
+#
+# core.session_import is a chat's choice of which imports to read, and setting a choice
+# replaces it: the delete removes rows that say "this chat uses that file", never a file,
+# an import or a row of data. 0014 cascades it from the chat for the same reason.
 KNOWN_APP_DELETES = {
-    "api/routers/sessions.py": {"DELETE FROM meta.job_queue", "DELETE FROM core.chat_session"},
+    "api/routers/sessions.py": {"DELETE FROM meta.job_queue", "DELETE FROM core.chat_session",
+                                "DELETE FROM core.session_import"},
 }
 
 MONEY_NAME = re.compile(r"(?:^|_)(mrp|sp|price|cost|amount|revenue|fee)(?:$|_)")

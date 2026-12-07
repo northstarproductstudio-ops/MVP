@@ -545,3 +545,16 @@ table.tbl .ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsi
   background: var(--canvas); color: var(--text-secondary); text-align: center; }
 .dropzone.over { border-color: var(--accent); background: var(--soft); }
 .dropzone svg { color: var(--text-secondary); }
+
+/* The data a chat works from. Mirrors .chatpanel on the other edge: same width, same
+   collapse, border on the left instead of the right. */
+.datapanel { width: 248px; flex: none; display: flex; flex-direction: column; gap: 8px; padding: 10px 8px;
+  background: var(--sidebar); border-left: 1px solid var(--line); overflow: hidden; }
+.datapanel.min { width: 44px; padding: 10px 4px; align-items: center; gap: 10px; }
+.datapanel-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; }
+.datapanel-list { display: flex; flex-direction: column; gap: 8px; overflow: auto; min-height: 0; }
+.dpbatch { border: 1px solid var(--line); border-radius: var(--radius-control); padding: 6px; background: var(--surface); }
+.dpbatch.on { border-color: var(--line-strong); }
+.dpbatch-head { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 2px; }
+.dpfile { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 24px; font-size: var(--text-caption);
+  line-height: var(--leading-caption); }

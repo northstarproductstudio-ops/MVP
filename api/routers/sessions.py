@@ -16,7 +16,7 @@ from api.services.workspace import open_workspace, snapshot_row
 from api.sse import sse_response
 from core.db import tenant_transaction
 from core.llm import LLMClient
-from core.sql import IMPORT_ROW
+from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW
 
 router = APIRouter(tags=["sessions"])
 
@@ -75,6 +75,68 @@ async def get_session(session_id: str, user: CurrentUser) -> dict[str, Any]:
                               FROM ({IMPORT_ROW}) i""")
         company = dict(await cur.fetchone() or {})
     return {**dict(s), "datasets": datasets, "messages": messages, "runs": runs, "company_data": company}
+
+
+class ChosenImports(BaseModel):
+    import_ids: list[str]
+
+
+@router.get("/sessions/{session_id}/imports")
+async def session_imports(session_id: str, user: CurrentUser) -> dict[str, Any]:
+    """Every import this chat could use, and which of them it is set to use.
+
+    Grouped by the upload that brought them in, because that is how they arrive and how
+    people think of them: "the eight files from Monday", not eight separate decisions.
+    """
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute("SELECT imports_chosen FROM core.chat_session WHERE id=%s", (session_id,))
+        row = await cur.fetchone()
+        if not row:
+            raise HTTPException(404, "chat not found")
+        await cur.execute(f"""SELECT i.id::text, i.file_name, i.status, i.file_type, i.rows_read,
+                                     i.created_at, i.proposal IS NOT NULL AS has_proposal,
+                                     (si.import_id IS NOT NULL) AS selected
+                              FROM ({IMPORT_ROW}) i
+                              LEFT JOIN core.session_import si
+                                     ON si.import_id = i.id AND si.session_id = %s
+                              WHERE i.id::text <> ALL ({EXCLUDED_IMPORTS})
+                              ORDER BY i.created_at DESC, i.file_name""", (session_id,))
+        files = [dict(r) for r in await cur.fetchall()]
+    chosen = bool(row["imports_chosen"])
+    # An upload is one batch: the files that arrived together, to the second.
+    batches: list[dict[str, Any]] = []
+    for f in files:
+        key = f["created_at"].replace(microsecond=0) if f["created_at"] else None
+        if batches and batches[-1]["at"] == key:
+            batches[-1]["files"].append(f)
+        else:
+            batches.append({"at": key, "files": [f]})
+    for b in batches:
+        b["at"] = b["at"].isoformat() if b["at"] else None
+        b["selected"] = all(f["selected"] for f in b["files"]) if chosen else True
+    return {"chosen": chosen, "batches": batches,
+            "selected_ids": [f["id"] for f in files if f["selected"]] if chosen else [f["id"] for f in files]}
+
+
+@router.put("/sessions/{session_id}/imports")
+async def set_session_imports(session_id: str, body: ChosenImports, user: CurrentUser) -> dict[str, Any]:
+    """Set exactly which imports this chat works from. An empty list means none."""
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute("SELECT 1 FROM core.chat_session WHERE id=%s", (session_id,))
+        if not await cur.fetchone():
+            raise HTTPException(404, "chat not found")
+        await cur.execute("DELETE FROM core.session_import WHERE session_id=%s", (session_id,))
+        if body.import_ids:
+            await cur.execute(
+                """INSERT INTO core.session_import (company_id, session_id, import_id)
+                   SELECT %s, %s, i.import_id FROM raw.import_event i
+                   WHERE i.import_id = ANY(%s::uuid[])
+                   ON CONFLICT DO NOTHING""",
+                (user.company_id, session_id, body.import_ids))
+        # The plan reads a frozen snapshot; changing what the chat reads must rebuild it.
+        await cur.execute("UPDATE core.chat_session SET imports_chosen = true, current_snapshot_id = NULL "
+                          "WHERE id=%s", (session_id,))
+    return {"session_id": session_id, "selected": len(body.import_ids)}
 
 
 @router.delete("/sessions/{session_id}")

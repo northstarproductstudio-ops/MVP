@@ -54,6 +54,10 @@ export const api = {
   listSessions: () => req<Json[]>("/sessions"),
   session: (id: string) => req(`/sessions/${id}`),
   deleteSession: (id: string) => req(`/sessions/${id}`, { method: "DELETE" }),
+  // Which imports a chat works from, and setting them. An empty list means none.
+  sessionImports: (id: string) => req<Json>(`/sessions/${id}/imports`),
+  setSessionImports: (id: string, import_ids: string[]) =>
+    req(`/sessions/${id}/imports`, { method: "PUT", body: JSON.stringify({ import_ids }) }),
   // Import without a chat: the Import Data screen's dropzone.
   uploadToWorkspace: (files: File[]) => {
     const fd = new FormData();
