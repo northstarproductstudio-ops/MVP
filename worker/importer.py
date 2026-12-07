@@ -152,7 +152,11 @@ def run_materialize(conn: psycopg.Connection, store: Store, company_id: str, imp
                           SELECT count(DISTINCT row_num) FROM raw.quarantine_row q
                           WHERE q.import_id = %s AND q.resolved_at IS NULL)
                         WHERE import_id = %s""", (import_id, import_id))
-    snapshots.build_and_store(conn, store, company_id, ds["sid"], cfg)
+    # An import made outside a chat has no snapshot to refresh. Every chat's snapshot is
+    # company-wide now, so each one rebuilds lazily on its next run (worker/runner.py
+    # checks snapshot_is_current first). Nothing is lost by not building one here.
+    if ds["sid"]:
+        snapshots.build_and_store(conn, store, company_id, ds["sid"], cfg)
 
 
 def write_materialized(conn: psycopg.Connection, company_id: str, import_id: str, res: Any,

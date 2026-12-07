@@ -320,7 +320,8 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
       </div>
     );
     body = route.tab === "import"
-      ? <SavedDataScreen sessions={sessions} tabs={tabs} onOpen={(id, st) => go(`#/s/${id}/${st}`)} onNewChat={newChat}
+      ? <SavedDataScreen sessions={sessions} tabs={tabs} onOpen={(id, st) => go(`#/s/${id}/${st}`)}
+          onRefresh={loadSessions}
           onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />
       : <CrosswalkScreen onChanged={loadCw} tabs={tabs} sessions={sessions}
           onOpenField={(sid, key) => go(`#/s/${sid}/map?field=${encodeURIComponent(key)}`)} />;

@@ -805,3 +805,23 @@ def test_data_imported_in_one_chat_is_visible_to_another(db):
         mine = {d["id"] for d in ready_datasets(su, cid, chat_a)}
         theirs = {d["id"] for d in ready_datasets(su, other, other_chat)}
         assert mine and theirs and not (mine & theirs), "a company saw another company's import"
+
+
+def test_an_import_needs_no_chat(db):
+    """Importing is not a conversation: data can arrive without one and still be usable."""
+    from worker.snapshots import ready_datasets
+
+    with psycopg.connect(db, autocommit=True) as su:
+        cid, chat = _company(su)
+        su.row_factory = dict_row
+        fid = _inbox(su, cid, uuid.uuid4().hex, "workspace.csv")
+        imp = su.execute("INSERT INTO raw.import_event (company_id, inbox_file_id, session_id, status, template) "
+                         "VALUES (%s,%s,NULL,'ready','erp_sales_orders') RETURNING import_id::text AS id",
+                         (cid, fid)).fetchone()["id"]
+        assert imp in {d["id"] for d in ready_datasets(su, cid, chat)}, \
+            "an import made outside a chat is invisible to it"
+
+        # Deleting the chat it was not attached to leaves it alone.
+        su.execute("DELETE FROM core.chat_session WHERE id=%s", (chat,))
+        assert su.execute("SELECT count(*) FROM raw.import_event WHERE import_id=%s",
+                          (imp,)).fetchone()["count"] == 1

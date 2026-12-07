@@ -21,22 +21,44 @@ from core.storage import upload_key
 
 router = APIRouter(tags=["imports"])
 MAX_FILES = 10
+# Imports made outside a chat are not bounded by one chat's limit.
+MAX_COMPANY_FILES = 100
 ALLOWED = (".csv", ".xlsx", ".xlsm", ".xls")
 CHUNK = 1024 * 1024
 
 
+@router.post("/imports")
+async def upload_to_company(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    """Import data without a conversation. The Import Data screen uses this."""
+    return await _upload(None, user, files)
+
+
 @router.post("/sessions/{session_id}/imports")
 async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    """Import from inside a chat. The import is still the company's; the chat is recorded."""
+    return await _upload(session_id, user, files)
+
+
+async def _upload(session_id: str | None, user: CurrentUser, files: list[UploadFile]) -> dict[str, Any]:
     if not 1 <= len(files) <= MAX_FILES:
         raise HTTPException(400, f"Add between 1 and {MAX_FILES} files")
     async with tenant_transaction(pool(), user.company_id) as cur:
-        await cur.execute("SELECT 1 FROM core.chat_session WHERE id=%s", (session_id,))
-        if not await cur.fetchone():
-            raise HTTPException(404, "chat not found")
-        await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id=%s AND status NOT IN "
-                          "('failed','duplicate')", (session_id,))
-        if (await cur.fetchone())["n"] + len(files) > MAX_FILES:
-            raise HTTPException(400, f"A chat holds at most {MAX_FILES} files")
+        if session_id is not None:
+            await cur.execute("SELECT 1 FROM core.chat_session WHERE id=%s", (session_id,))
+            if not await cur.fetchone():
+                raise HTTPException(404, "chat not found")
+        # The cap counts the chat's files when there is a chat, and the company's when
+        # there is not, so importing outside a conversation is still bounded.
+        if session_id is not None:
+            await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id=%s AND status NOT IN "
+                              "('failed','duplicate')", (session_id,))
+            limit, what = MAX_FILES, "A chat"
+        else:
+            await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id IS NULL "
+                              "AND status NOT IN ('failed','duplicate')")
+            limit, what = MAX_COMPANY_FILES, "The workspace"
+        if (await cur.fetchone())["n"] + len(files) > limit:
+            raise HTTPException(400, f"{what} holds at most {limit} files")
     out = []
     for f in files:
         name = f.filename or "upload"
@@ -63,7 +85,7 @@ async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = F
             out.append({"file_name": name, "status": "duplicate", "import_id": dup["id"],
                         "error": f"Same content as {dup['file_name']}; returning that import"})
             continue
-        key = upload_key(user.company_id, session_id, sha, name)
+        key = upload_key(user.company_id, session_id or "workspace", sha, name)
         await f.seek(0)
 
         def chunks(fh=f.file):  # sync generator over the spooled temp file
@@ -91,13 +113,19 @@ async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = F
             # failed or was itself a duplicate), 'append' the first time.
             await cur.execute(
                 """INSERT INTO raw.import_event (company_id, inbox_file_id, session_id, mode)
-                   SELECT %s, %s, %s, CASE WHEN EXISTS (SELECT 1 FROM raw.import_event p
-                                                        WHERE p.inbox_file_id = %s)
-                                           THEN 'replace' ELSE 'append' END
+                   SELECT %s, %s, %s::uuid, CASE WHEN EXISTS (SELECT 1 FROM raw.import_event p
+                                                              WHERE p.inbox_file_id = %s)
+                                                 THEN 'replace' ELSE 'append' END
                    RETURNING import_id::text""", (user.company_id, fid, session_id, fid))
             did = (await cur.fetchone())["import_id"]
-            await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) "
-                              "VALUES (%s,%s,%s,'import')", (user.company_id, session_id, did))
+            # meta.job_queue.session_id is the chat lock the worker serialises on, not
+            # ownership; an import with no chat borrows the company's oldest.
+            await cur.execute(
+                """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
+                   SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
+                                                  WHERE company_id = meta.current_company()
+                                                  ORDER BY created_at LIMIT 1)), %s, 'import'""",
+                (user.company_id, session_id, did))
         out.append({"file_name": name, "status": "uploaded", "import_id": did, "size": size})
     wake_worker()
     return {"files": out}
@@ -162,8 +190,11 @@ async def set_type(import_id: str, body: TypeFix, user: CurrentUser) -> dict[str
             await cur.execute("INSERT INTO core.file_type (company_id, key, name, is_custom) VALUES (%s,%s,%s,true) "
                               "ON CONFLICT DO NOTHING", (user.company_id, f"custom:{body.custom_name}",
                                                           body.custom_name))
-        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) VALUES "
-                          "(%s,%s,%s,'import')", (user.company_id, r["session_id"], import_id))
+        await cur.execute(
+            """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
+               SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
+                                                  WHERE company_id = meta.current_company()
+                                                  ORDER BY created_at LIMIT 1)), %s, 'import'""", (user.company_id, r["session_id"], import_id))
     wake_worker()
     return {"import_id": import_id, "file_type": body.file_type, "status": "uploaded"}
 
@@ -223,8 +254,11 @@ async def save_mapping(import_id: str, body: MappingSave, user: CurrentUser) -> 
                  Jsonb(prop.get("sample_values") or [])))
         await cur.execute("UPDATE raw.import_event SET status='mapped', mapping_version_id=%s WHERE import_id=%s",
                           (vid, import_id))
-        await cur.execute("INSERT INTO meta.job_queue (company_id, session_id, import_id, kind) "
-                          "VALUES (%s,%s,%s,'materialize')", (user.company_id, d["session_id"], import_id))
+        await cur.execute(
+            """INSERT INTO meta.job_queue (company_id, session_id, import_id, kind)
+               SELECT %s, coalesce(%s::uuid, (SELECT id FROM core.chat_session
+                                                  WHERE company_id = meta.current_company()
+                                                  ORDER BY created_at LIMIT 1)), %s, 'materialize'""", (user.company_id, d["session_id"], import_id))
         await cur.execute("SELECT match_method, count(*) AS n FROM core.sku_crosswalk GROUP BY 1")
         cw = {r["match_method"]: r["n"] for r in await cur.fetchall()}
     wake_worker()

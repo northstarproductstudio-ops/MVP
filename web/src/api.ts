@@ -54,6 +54,12 @@ export const api = {
   listSessions: () => req<Json[]>("/sessions"),
   session: (id: string) => req(`/sessions/${id}`),
   deleteSession: (id: string) => req(`/sessions/${id}`, { method: "DELETE" }),
+  // Import without a chat: the Import Data screen's dropzone.
+  uploadToWorkspace: (files: File[]) => {
+    const fd = new FormData();
+    files.forEach((f) => fd.append("files", f, f.name));
+    return req("/imports", { method: "POST", body: fd });
+  },
   upload: (sid: string, files: File[]) => {
     const fd = new FormData();
     files.forEach((f) => fd.append("files", f, f.name));

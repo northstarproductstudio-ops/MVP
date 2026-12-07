@@ -533,3 +533,10 @@ table.tbl .ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsi
 .chatrow-open .title { font-size: var(--text-small); line-height: var(--leading-small); font-weight: 500;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .chatrow-open .when { font-size: var(--text-caption); color: var(--text-secondary); }
+
+/* Import Data dropzone. */
+.dropzone { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+  padding: 36px 16px; border: 1px dashed var(--line-strong); border-radius: var(--radius-card);
+  background: var(--canvas); color: var(--text-secondary); text-align: center; }
+.dropzone.over { border-color: var(--accent); background: var(--soft); }
+.dropzone svg { color: var(--text-secondary); }
