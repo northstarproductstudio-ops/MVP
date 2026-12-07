@@ -278,7 +278,8 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
         ))}
       </div>
     );
-    body = <DemandScreen tabs={tabs} />;
+    body = <DemandScreen tabs={tabs}
+      onEditLine={(_rid, sid, text) => { if (sid) { setDraft(text); go(`#/s/${sid}/ask`); } }} />;
   }
   else if (route.page === "browse") body = (
     <BrowseScreen name={route.name} options={moduleTabs} filters={route.filters}

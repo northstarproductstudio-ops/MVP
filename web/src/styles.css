@@ -388,6 +388,11 @@ table.tbl .ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsi
 
 /* report viewer */
 .rv { height: 100vh; display: flex; flex-direction: column; background: var(--canvas); }
+/* The same report shown inside a page rather than over it: it stops being the viewport,
+   so it grows with its content and the page keeps the scroll. */
+.rv.embedded { height: auto; border: 1px solid var(--line); border-radius: var(--radius-card); overflow: hidden; }
+.rv.embedded .rv-head { position: sticky; top: 0; z-index: 2; }
+.rv.embedded .rv-body { overflow: visible; }
 .rv-head { background: var(--surface); border-bottom: 1px solid var(--line); flex: none; }
 .rv-head .r1 { height: 56px; padding: 0 var(--page-margin) 0 20px; display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); }
 .rv-head .r2 { min-height: 52px; padding: 8px var(--page-margin); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

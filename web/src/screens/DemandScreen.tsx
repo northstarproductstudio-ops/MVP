@@ -4,11 +4,12 @@
 // ones you have, hand one to someone, and look inside without losing your place. So the
 // list stays on screen and the detail opens underneath it rather than taking over.
 import { useEffect, useState } from "react";
-import { Download, Table2, X } from "lucide-react";
+import { Download, Table2 } from "lucide-react";
 import { api, download, type Json } from "../api";
 import { dateLabel, fmt, monthLabel } from "../components/common";
 import type { Tone } from "../components/ui";
 import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
+import { ReportView } from "./ReportView";
 
 const TONE: Record<string, [string, Tone]> = {
   succeeded: ["Generated", "good"],
@@ -18,13 +19,14 @@ const TONE: Record<string, [string, Tone]> = {
   cancelled: ["Cancelled", "neutral"],
 };
 
-export function DemandScreen({ tabs }: { tabs?: React.ReactNode }) {
+export function DemandScreen({ tabs, onEditLine }: {
+  tabs?: React.ReactNode;
+  onEditLine?: (runId: string, sessionId: string | null, text: string) => void;
+}) {
   const [runs, setRuns] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Json | null>(null);
-  const [rows, setRows] = useState<Json[] | null>(null);
-  const [detailErr, setDetailErr] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = () => {
@@ -32,14 +34,6 @@ export function DemandScreen({ tabs }: { tabs?: React.ReactNode }) {
     api.listRuns().then(setRuns).catch((e) => setError(e.message));
   };
   useEffect(load, []); // eslint-disable-line
-
-  // The detail loads under the list; the list stays where it was.
-  useEffect(() => {
-    if (!open) { setRows(null); return; }
-    setDetailErr(null);
-    setRows(null);
-    api.plan(String(open.id), 1).then((p: Json) => setRows(p.rows ?? [])).catch((e) => setDetailErr(e.message));
-  }, [open?.id]); // eslint-disable-line
 
   const query = q.toLowerCase();
   const list = (runs ?? []).filter((r) =>
@@ -119,50 +113,11 @@ export function DemandScreen({ tabs }: { tabs?: React.ReactNode }) {
         </section>
 
         {open && (
-          <section className="card">
-            <div className="card-head">
-              <span className="stack" style={{ gap: 2 }}>
-                <h2>{monthLabel(open.target_month)} · demand plan</h2>
-                <span className="t-caption muted">Generated {dateLabel(open.created_at)}. First 100 lines.</span>
-              </span>
-              <span className="row">
-                <Button size="sm" icon={Download} busy={busy === String(open.id)} onClick={() => save(open)}>Export</Button>
-                <Button size="sm" icon={X} onClick={() => setOpen(null)}>Close</Button>
-              </span>
-            </div>
-            {detailErr ? <ErrorBlank text={`That plan’s table didn’t load. ${detailErr}`} onAction={() => setOpen({ ...open })} />
-              : !rows ? <Loading text="Loading the plan lines." rows={5} />
-              : !rows.length ? <Empty text="This plan has no lines." />
-              : (
-                <>
-                  <div className="tblwrap">
-                    <table className="tbl">
-                      <thead><tr><th>SKU</th><th>Item</th><th>Category</th><th>City</th>
-                        <th className="num">Demand plan</th><th className="num">Pipeline DP</th>
-                        <th className="num">Order qty</th><th>Class</th></tr></thead>
-                      <tbody>
-                        {rows.map((l, i) => (
-                          <tr key={`${l.sku_code}-${l.city}-${i}`}>
-                            <td className="strong">{l.sku_code}</td>
-                            <td>{l.item_name}</td>
-                            <td className="muted">{l.plan_category ?? "—"}</td>
-                            <td className="muted">{l.city ?? "—"}</td>
-                            <td className="num">{l.final_dp == null ? "—" : fmt(l.final_dp)}</td>
-                            <td className="num">{l.pipeline_dp == null ? "—" : fmt(l.pipeline_dp)}</td>
-                            <td className="num">{l.order_qty == null ? "—" : fmt(l.order_qty)}</td>
-                            <td className="muted">{l.sb_class ?? "—"}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                  <div className="card-foot line">
-                    <span>Showing {rows.length} lines</span>
-                    <span className="muted">Export for the whole plan.</span>
-                  </div>
-                </>
-              )}
-          </section>
+          // The plan as the report shows it -- city tabs, patterns, the three DP columns
+          // and the factor trail -- inside the page, so the list and the nav stay put.
+          <ReportView runId={String(open.id)} session={null} embedded
+            onBack={() => setOpen(null)}
+            onEditLine={(text) => onEditLine?.(String(open.id), open.session_id ? String(open.session_id) : null, text)} />
         )}
       </div>
     </main>

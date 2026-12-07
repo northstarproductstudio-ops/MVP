@@ -1,7 +1,7 @@
 // S-08 report viewer: Overall and per-city plan tables, City shares, Factors used and Reasoning, with the
 // Why panel, version switcher and compare, undo and export. Every number is read from the run's lines.
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowLeft, Download, GitBranch, GitCompare, ListOrdered, Lock, Pencil, TriangleAlert, Undo2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, Download, GitBranch, GitCompare, ListOrdered, Lock, Pencil, TriangleAlert, Undo2, X } from "lucide-react";
 import { api, download, type Json } from "../api";
 import { dateLabel, fmt, monthLabel, pct, signed } from "../components/common";
 import { Banner, Button, Dialog, Drawer, Empty, ErrorBlank, IconButton, Loading, NoResults, SearchField, SelectField } from "../components/ui";
@@ -26,8 +26,11 @@ async function allLines(runId: string, version?: number): Promise<Json> {
   return { ...first, rows };
 }
 
-export function ReportView({ runId, session, onBack, onEditLine }: {
+export function ReportView({ runId, session, onBack, onEditLine, embedded = false }: {
   runId: string; session: Json | null; onBack: () => void; onEditLine: (text: string) => void;
+  // Shown inside a page instead of over it: the control closes the report rather than
+  // going back to a chat, and the layout gives up being the whole viewport.
+  embedded?: boolean;
 }) {
   const [run, setRun] = useState<Json | null>(null);
   const [data, setData] = useState<Json | null>(null);
@@ -79,10 +82,10 @@ export function ReportView({ runId, session, onBack, onEditLine }: {
     ["shares", "City shares"], ["factors", "Factors used"], ["reasoning", "Reasoning"]];
 
   return (
-    <div className="rv">
+    <div className={embedded ? "rv embedded" : "rv"}>
       <div className="rv-head">
         <div className="r1">
-          <IconButton icon={ArrowLeft} label="Back to chat" size="sm" onClick={onBack} />
+          <IconButton icon={embedded ? X : ArrowLeft} label={embedded ? "Close the plan" : "Back to chat"} size="sm" onClick={onBack} />
           <div className="stack grow" style={{ gap: 0 }}>
             <span className="h-section">Order plan · {monthLabel(run?.target_month)}</span>
             <span className="t-caption muted">Run {runId.slice(0, 8)} · based on sales to {dateLabel(run?.as_of)}{platforms.length ? ` · ${platforms.join(" · ")}` : ""}</span>
@@ -131,7 +134,7 @@ export function ReportView({ runId, session, onBack, onEditLine }: {
             : (
               <>
                 <div className="card-head" style={{ padding: "8px 12px 8px 16px" }}>
-                  <span className="t-small muted">{city ?? "All cities"} · {platforms.length > 1 ? "all platforms" : platforms[0] ?? ""} · sorted by order, descending · read-only fields marked <Lock size={12} style={{ verticalAlign: -2 }} aria-label="locked" /></span>
+                  <span className="t-small muted">{city ?? "All cities"} · {platforms.length > 1 ? "all platforms" : platforms[0] ?? ""} · sorted by order, descending</span>
                 </div>
                 <PlanTable rows={filtered.slice(0, limit)} onWhy={setWhy} />
                 <div className="card-foot line">
@@ -152,11 +155,21 @@ export function ReportView({ runId, session, onBack, onEditLine }: {
   );
 }
 
+// Plain-language meaning of each demand pattern, for people who have not met
+// Syntetos-Boylan. Shown on hover and to a screen reader.
+const PATTERN_MEANS: Record<string, string> = {
+  smooth: "Sells steadily, in similar amounts each time. The easiest to forecast.",
+  intermittent: "Sells in similar amounts, but with gaps between sales. Forecast is less certain.",
+  erratic: "Sells most periods, but the amount jumps around a lot. Forecast is less certain.",
+  lumpy: "Sells rarely and in wildly different amounts. The hardest to forecast — treat the number as a rough guide.",
+};
+
 function PatternChip({ cls }: { cls?: string | null }) {
   if (!cls) return <span className="muted">—</span>;
   const d = PATTERN[cls.toLowerCase()];
+  const means = PATTERN_MEANS[cls.toLowerCase()];
   return (
-    <span className="tag soft">
+    <span className="tag soft" title={means} aria-label={means ? `${cls}: ${means}` : undefined}>
       {d && <svg aria-hidden="true" width="16" height="12" viewBox="0 0 16 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>}
       {cls.charAt(0).toUpperCase() + cls.slice(1)}
     </span>
@@ -178,10 +191,9 @@ function PlanTable({ rows, onWhy }: { rows: Json[]; onWhy: (r: Json) => void }) 
           <th className="strong-line" style={{ borderRight: "1px solid var(--line)" }}>SKU code</th><th className="strong-line">Product</th>
           <th className="strong-line">Platform · city</th><th className="ctr strong-line">Pattern</th><th className="ctr strong-line">ABC</th>
           <th className="num strong-line">Pipeline DP, units</th>
-          <th className="num strong-line"><span className="row end" style={{ gap: 4 }}>Reference DP, units<Lock size={12} aria-label="read-only" /></span></th>
           <th className="num strong-line">Final DP, units</th>
           <th className="num strong-line" style={{ color: "var(--text)" }}><span className="row end" style={{ gap: 4 }}>Order, units<ArrowDown size={12} aria-hidden="true" /></span></th>
-          <th className="strong-line">Source</th><th className="ctr strong-line">Review</th>
+          <th className="strong-line">Source</th>
         </tr></thead>
         <tbody>
           {sorted.map((r) => {
@@ -195,11 +207,9 @@ function PlanTable({ rows, onWhy }: { rows: Json[]; onWhy: (r: Json) => void }) 
                 <td className="ctr"><PatternChip cls={r.sb_class} /></td>
                 <td className="ctr">{r.abc ? <span className={`abc ${r.abc}`}>{r.abc}</span> : "—"}</td>
                 <td className="num">{fmt(r.pipeline_dp)}</td>
-                <td className="num muted">{fmt(r.reference_dp)}</td>
                 <td className="num">{fmt(r.final_dp)}</td>
                 <td className="num"><button type="button" className="linkbtn dotted" onClick={() => onWhy(r)}>{fmt(r.order_qty ?? r.final_dp)}</button></td>
                 <td><Source r={r} /></td>
-                <td className="ctr muted">{f.length ? "Needs review" : "—"}</td>
               </tr>
             );
           })}
