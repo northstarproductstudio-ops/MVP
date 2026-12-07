@@ -29,6 +29,26 @@ from worker.steps import section_for
 router = APIRouter(tags=["runs"])
 
 
+@router.get("/runs")
+async def list_runs(user: CurrentUser, limit: int = 200) -> list[dict[str, Any]]:
+    """Every demand plan this workspace has generated, newest first.
+
+    One row per generation: the month it planned, when it was made, and what it came to.
+    A plan belongs to the company, like the data it was built from, so this is not scoped
+    to the chat that happened to ask for it.
+    """
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute(
+            """SELECT r.id::text, r.session_id::text AS session_id, r.status, r.target_month,
+                      r.created_at, r.finished_at, r.dp_total, r.order_total, r.trigger,
+                      coalesce(s.title, '') AS chat_title,
+                      (SELECT count(*) FROM core.dp_output o WHERE o.run_id = r.id) AS lines
+               FROM meta.workflow_run r
+               LEFT JOIN core.chat_session s ON s.id = r.session_id
+               ORDER BY r.created_at DESC LIMIT %s""", (limit,))
+        return [dict(r) for r in await cur.fetchall()]
+
+
 @router.get("/runs/{run_id}")
 async def get_run(run_id: str, user: CurrentUser) -> dict[str, Any]:
     async with tenant_transaction(pool(), user.company_id) as cur:

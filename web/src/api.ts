@@ -71,6 +71,8 @@ export const api = {
   setType: (did: string, file_type: string, custom_name?: string) =>
     req(`/imports/${did}/type`, { method: "PATCH", body: JSON.stringify({ file_type, custom_name }) }),
   suggestions: (sid: string) => req(`/sessions/${sid}/suggestions`),
+  // Every plan this workspace has generated, newest first.
+  listRuns: () => req<Json[]>("/runs"),
   run: (rid: string) => req(`/runs/${rid}`),
   retry: (rid: string) => req(`/runs/${rid}/retry`, { method: "POST" }),
   cancel: (rid: string) => req(`/runs/${rid}/cancel`, { method: "POST" }),

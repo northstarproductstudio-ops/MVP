@@ -9,6 +9,7 @@ import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
 import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
 import { BrowseScreen } from "./screens/BrowseScreen";
+import { DemandScreen } from "./screens/DemandScreen";
 import { CrosswalkScreen } from "./screens/CrosswalkScreen";
 import { VariableMapping } from "./screens/VariableMapping";
 import { ExportsScreen } from "./screens/ExportsScreen";
@@ -233,11 +234,14 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     : route.page === "browse" ? "browse"
     : route.page === "io" ? "io" : "chats";
   const datasets: Json[] = session?.datasets ?? [];
+  // Demand is a module tab but not a browsable relation; it is appended here so both
+  // screens show the same strip.
+  const moduleTabs = [...modules, { name: "demand", label: "Demand" }];
   const here = route.page === "data"
       ? (route.tab === "import" ? "Import data"
          : route.tab === "mapping" ? "Import data · Data mapping" : "Import data · SKU matching")
     : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline"
-    : route.page === "browse" ? `Modules · ${modules.find((m) => m.name === route.name)?.label ?? route.name}`
+    : route.page === "browse" ? `Modules · ${route.name === "demand" ? "Demand" : modules.find((m) => m.name === route.name)?.label ?? route.name}`
     : route.page === "io" ? (route.tab === "imports" ? "Import / Export · Import" : "Import / Export · Export")
     : session ? (session.title || "New chat") : "Chat";
 
@@ -263,10 +267,23 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   }
   else if (route.page === "settings") body = <SettingsScreen />;
   else if (route.page === "pipeline") body = <PipelineScreen />;
+  else if (route.page === "browse" && route.name === "demand") {
+    // Generated plans are not a table of imported rows, so they get their own screen
+    // under the same tab strip.
+    const tabs = (
+      <div className="tabs" role="tablist" aria-label="Planning modules">
+        {moduleTabs.map((o) => (
+          <button key={o.name} type="button" role="tab" className="tab" aria-selected={o.name === "demand"}
+            onClick={() => go(o.name === "demand" ? "#/modules/demand" : browseHash(o.name, {}))}>{o.label}</button>
+        ))}
+      </div>
+    );
+    body = <DemandScreen tabs={tabs} />;
+  }
   else if (route.page === "browse") body = (
-    <BrowseScreen name={route.name} options={modules} filters={route.filters}
+    <BrowseScreen name={route.name} options={moduleTabs} filters={route.filters}
       onFilters={(f) => go(browseHash(route.name, f))}
-      onRelation={(n) => go(browseHash(n, route.filters))}
+      onRelation={(n) => go(n === "demand" ? "#/modules/demand" : browseHash(n, route.filters))}
       onImport={(importId) => go(`#/imports/${importId}`)} />
   );
   else if (route.page === "io") {
