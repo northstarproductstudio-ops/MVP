@@ -24,6 +24,7 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
   tabs?: ReactNode;
 }) {
   const [files, setFiles] = useState<Json[] | null>(null);
+  const [notes, setNotes] = useState<Json[]>([]);
   const [rows, setRows] = useState<Row[] | null>(null);
   const [vars, setVars] = useState<Json[]>([]);
   const [cats, setCats] = useState<string[]>([]);
@@ -45,6 +46,13 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
       setVars(m.variables ?? []);
       setCats(m.categories ?? []);
       const out: Row[] = [];
+      // What the reader had to say about each file: corrections it made, things it could
+      // not decide. Losing these meant a file could be quietly misread and nobody saw it.
+      setNotes(((m.files ?? []) as Json[])
+        .map((d) => ({ did: d.id, file: d.file_name,
+                       warnings: d.proposal?.warnings ?? [],
+                       question: d.proposal?.ask_user ? d.proposal?.question : null }))
+        .filter((n) => (n.warnings as string[]).length || n.question));
       for (const d of (m.files ?? []) as Json[]) {
         (d.proposal?.fields ?? []).forEach((f: Json, j: number) => {
           out.push({
@@ -205,6 +213,18 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
           </span>
         </span>
         <span className="row">
+          <Button disabled={!proposed}
+            reason="Nothing is waiting to be confirmed."
+            onClick={() => setRows((rs) => { setDirty(true); return (rs ?? []).map((r) =>
+              ["proposed", "new_category"].includes(stateOf(r)) ? { ...r, state: "confirmed" } : r); })}>
+            Confirm all proposed{proposed ? ` (${proposed})` : ""}
+          </Button>
+          <Button disabled={!needs.length}
+            reason="No field is waiting on a decision."
+            onClick={() => setRows((rs) => { setDirty(true); return (rs ?? []).map((r) =>
+              stateOf(r) === "needs_decision" ? { ...r, state: "not_stored", variable: null } : r); })}>
+            Ignore all undecided{needs.length ? ` (${needs.length})` : ""}
+          </Button>
           <Button icon={PencilLine} disabled={!issues.length}
             reason="Every field has a variable."
             onClick={goToIssue}>
@@ -218,6 +238,20 @@ export function VariableMapping({ onContinue, onRefresh, tabs }: {
         <span>{needs.length} need a decision · {nConf} conflict · {proposed} proposed · {confirmed} confirmed · {custom} custom · {ignored} ignored</span>
         {dirty && <span className="t-small">Unsaved changes</span>}
       </div>
+
+      {notes.length > 0 && (
+        <div className="stack g8" style={{ padding: "0 16px 10px" }}>
+          {notes.map((n) => (
+            <Banner key={String(n.did)} tone="warn">
+              <div className="stack" style={{ gap: 2 }}>
+                <span className="strong">{String(n.file)}</span>
+                {n.question ? <span>{String(n.question)}</span> : null}
+                {((n.warnings ?? []) as string[]).map((w) => <span key={w} className="t-small">{w}</span>)}
+              </div>
+            </Banner>
+          ))}
+        </div>
+      )}
 
       {reading.length > 0 && (
         <div style={{ padding: "0 16px 10px" }}>
