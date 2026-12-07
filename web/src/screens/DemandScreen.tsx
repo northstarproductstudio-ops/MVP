@@ -3,7 +3,7 @@
 // A plan is a thing you made at a point in time, not a live table: you want to see the
 // ones you have, hand one to someone, and look inside without losing your place. So the
 // list stays on screen and the detail opens underneath it rather than taking over.
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, Table2 } from "lucide-react";
 import { api, download, type Json } from "../api";
 import { dateLabel, fmt, monthLabel } from "../components/common";
@@ -28,15 +28,6 @@ export function DemandScreen({ tabs, onEditLine }: {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Json | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
-  const report = useRef<HTMLDivElement | null>(null);
-
-  // The report opens under the list, and the list can be long: 24 plans is a lot to
-  // scroll past to reach the one just asked for. Bring it up to the top of the view.
-  useEffect(() => {
-    if (!open) return;
-    const t = setTimeout(() => report.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
-    return () => clearTimeout(t);
-  }, [open?.id]); // eslint-disable-line
 
   const load = () => {
     setError(null);
@@ -59,6 +50,21 @@ export function DemandScreen({ tabs, onEditLine }: {
       setBusy(null);
     }
   };
+
+  // A plan takes the page: the list is a way in, not something to read alongside a
+  // report that is itself a page of tables. Closing it comes straight back here.
+  if (open) {
+    return (
+      <main className="content">
+        <div className="inner" style={{ gap: 14 }}>
+          {tabs}
+          <ReportView runId={String(open.id)} session={null} embedded
+            onBack={() => setOpen(null)}
+            onEditLine={(text) => onEditLine?.(String(open.id), open.session_id ? String(open.session_id) : null, text)} />
+        </div>
+      </main>
+    );
+  }
 
   return (
     <main className="content">
@@ -88,9 +94,8 @@ export function DemandScreen({ tabs, onEditLine }: {
                       {list.map((r) => {
                         const [label, tone] = TONE[r.status] ?? [r.status, "neutral" as Tone];
                         const done = r.status === "succeeded";
-                        const on = open?.id === r.id;
                         return (
-                          <tr key={r.id} className={on ? "sel" : undefined} aria-selected={on}>
+                          <tr key={r.id}>
                             <td className="strong">{monthLabel(r.target_month)}</td>
                             <td className="ctr"><StateChip tone={tone}>{label}</StateChip></td>
                             <td className="muted">{dateLabel(r.created_at)}</td>
@@ -102,9 +107,7 @@ export function DemandScreen({ tabs, onEditLine }: {
                               <span className="row" style={{ gap: 6 }}>
                                 <Button size="sm" icon={Table2} disabled={!done}
                                   reason="Only a finished plan has a table."
-                                  onClick={() => setOpen(on ? null : r)}>
-                                  {on ? "Hide table" : "View detailed table"}
-                                </Button>
+                                  onClick={() => setOpen(r)}>View detailed table</Button>
                                 <Button size="sm" icon={Download} disabled={!done} busy={busy === String(r.id)}
                                   reason="Only a finished plan can be exported."
                                   onClick={() => save(r)}>Export</Button>
@@ -121,15 +124,6 @@ export function DemandScreen({ tabs, onEditLine }: {
             )}
         </section>
 
-        {open && (
-          // The plan as the report shows it -- city tabs, patterns, the three DP columns
-          // and the factor trail -- inside the page, so the list and the nav stay put.
-          <div ref={report} style={{ scrollMarginTop: 12 }}>
-            <ReportView runId={String(open.id)} session={null} embedded
-              onBack={() => setOpen(null)}
-              onEditLine={(text) => onEditLine?.(String(open.id), open.session_id ? String(open.session_id) : null, text)} />
-          </div>
-        )}
       </div>
     </main>
   );
