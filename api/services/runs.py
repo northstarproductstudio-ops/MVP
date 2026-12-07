@@ -14,7 +14,7 @@ import psycopg
 from psycopg.types.json import Jsonb
 
 from core.domain.variables import hard_variables
-from core.sql import IMPORT_ROW
+from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW
 from worker.steps import SECTIONS, steps_manifest
 
 
@@ -77,7 +77,7 @@ async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
     # mapped in any chat lets every chat plan. Only the "already running" check below stays
     # per chat, because that is about this conversation, not about the data.
     await cur.execute(f"SELECT id::text, file_type, mapping_version_id::text AS mv FROM ({IMPORT_ROW}) i "
-                      "WHERE status='ready'")
+                      f"WHERE status='ready' AND i.id::text <> ALL ({EXCLUDED_IMPORTS})")
     ready = await cur.fetchall()
     sales = [r for r in ready if r["file_type"] == "erp_sales_orders"]
     if not sales:

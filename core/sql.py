@@ -19,3 +19,18 @@ SELECT e.import_id AS id, e.company_id, e.session_id, e.started_at AS created_at
 FROM raw.import_event e
 JOIN raw.inbox_file f ON f.inbox_file_id = e.inbox_file_id
 """
+
+
+# Imports the workspace has hidden. A hidden import keeps its rows and its history; the
+# app simply stops counting it -- no plan reads it, no snapshot includes it, and it is not
+# offered for mapping. The set lives in the company's config version, so hiding is
+# versioned and reversible like every other setting and needs no new column.
+#
+# Use as:  f"... WHERE ... AND i.id::text <> ALL ({EXCLUDED_IMPORTS})"
+EXCLUDED_IMPORTS = """
+coalesce((SELECT array(SELECT jsonb_array_elements_text(cv.config->'imports'->'excluded'))
+          FROM meta.config_version cv
+          WHERE cv.company_id = meta.current_company() OR cv.company_id IS NULL
+          ORDER BY (cv.company_id IS NULL), cv.created_at DESC
+          LIMIT 1), '{}')
+"""

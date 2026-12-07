@@ -7,7 +7,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { api, type Json } from "../api";
 import { DATASET_STATUS, dateLabel, fmt } from "../components/common";
-import { Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
+import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
+import { Eye, EyeOff } from "lucide-react";
 import { UploadDrop } from "./UploadDrop";
 
 const MAPPABLE = ["parsed", "mapped", "ready"];
@@ -22,6 +23,15 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
   const [rows, setRows] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  // Hiding keeps the file and its rows; plans, chat and mapping stop counting it.
+  const toggleHidden = async (d: Json) => {
+    setBusy(String(d.id));
+    try { await api.setImportHidden(String(d.id), !d.hidden); load(); onRefresh(); }
+    catch (e: any) { setError(e.message); }
+    finally { setBusy(null); }
+  };
 
   const load = () => {
     setError(null);
@@ -44,7 +54,7 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
         <div className="pagehead">
           <div className="stack">
             <h1>Import data</h1>
-            <p className="muted">Every file in this workspace. Imported once, available in every chat.</p>
+            <p className="muted">Every file in this workspace. Hiding one leaves its rows untouched but keeps it out of plans, chat and mapping.</p>
           </div>
           <SearchField value={q} onChange={setQ} placeholder="Filter files" width={220} />
         </div>
@@ -61,25 +71,32 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
                 <div className="tblwrap">
                   <table className="tbl">
                     <thead><tr><th>File</th><th className="ctr">Status</th><th>Type</th><th className="num">Rows</th>
-                      <th>Imported into</th><th>Imported</th><th>Actions</th></tr></thead>
+                      <th>Imported into</th><th>Imported</th><th style={{ width: 230 }}>Actions</th></tr></thead>
                     <tbody>
                       {list.map((d) => {
                         const [label, tone] = DATASET_STATUS[d.status] ?? [d.status, "neutral"];
                         return (
-                          <tr key={d.id}>
-                            <td className="strong">{d.file_name}</td>
-                            <td className="ctr"><StateChip tone={tone}>{label}</StateChip></td>
+                          <tr key={d.id} style={d.hidden ? { opacity: 0.55 } : undefined}>
+                            <td className="strong" style={{ textDecoration: d.hidden ? "line-through" : undefined }}>{d.file_name}</td>
+                            <td className="ctr">{d.hidden
+                              ? <StateChip tone="ignored">Hidden</StateChip>
+                              : <StateChip tone={tone}>{label}</StateChip>}</td>
                             <td>{d.file_type ?? <span className="muted">unassigned</span>}</td>
                             <td className="num">{fmt(d.rows_read)}</td>
                             <td className="muted">{titleOf(d.session_id)}</td>
                             <td className="muted">{dateLabel(d.created_at)}</td>
                             <td>
-                              {MAPPABLE.includes(d.status)
-                                ? <button type="button" className="linkbtn" onClick={onMapping}>
-                                    {d.status === "ready" ? "Review mapping" : "Continue to mapping"}
-                                  </button>
-                                : d.status === "failed" ? <span className="muted">—</span>
-                                : <span className="muted">Still reading</span>}
+                              <span className="row" style={{ gap: 8 }}>
+                                {!d.hidden && MAPPABLE.includes(d.status)
+                                  ? <button type="button" className="linkbtn" onClick={onMapping}>
+                                      {d.status === "ready" ? "Review mapping" : "Continue to mapping"}
+                                    </button>
+                                  : d.hidden ? null
+                                  : d.status === "failed" ? <span className="muted">—</span>
+                                  : <span className="muted">Still reading</span>}
+                                <Button size="sm" icon={d.hidden ? Eye : EyeOff} busy={busy === String(d.id)}
+                                  onClick={() => toggleHidden(d)}>{d.hidden ? "Use again" : "Hide"}</Button>
+                              </span>
                             </td>
                           </tr>
                         );

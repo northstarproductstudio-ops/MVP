@@ -64,6 +64,9 @@ export const api = {
   listImports: () => req<Json[]>("/imports"),
   // Every readable file's proposal plus the variable catalogue, in one request.
   mappingFields: () => req<Json>("/mapping/fields"),
+  // Hide a file from plans, chat and mapping without deleting it.
+  setImportHidden: (did: string, hidden: boolean) =>
+    req(`/imports/${did}/hidden`, { method: "PUT", body: JSON.stringify({ hidden }) }),
   importStatus: (did: string) => req(`/imports/${did}`),
   mapping: (did: string) => req(`/imports/${did}/mapping`),
   saveMapping: (did: string, fields: Json[], note?: string) =>

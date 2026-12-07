@@ -16,7 +16,8 @@ from core.db import tenant_transaction
 from core.domain.adapters import REGISTRY
 from core.domain.variables import catalogue, categories
 from core.models.imports import MappingSave
-from core.sql import IMPORT_ROW
+from core.plan_config import PlanConfig
+from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW
 from core.storage import upload_key
 
 router = APIRouter(tags=["imports"])
@@ -126,7 +127,8 @@ async def list_imports(user: CurrentUser) -> list[dict[str, Any]]:
         await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type, module, mode,
                               rows_read, rows_written, rows_rejected, error, created_at, finished_at,
                               session_id::text AS session_id,
-                              proposal IS NOT NULL AS has_proposal
+                              proposal IS NOT NULL AS has_proposal,
+                              id::text = ANY ({EXCLUDED_IMPORTS}) AS hidden
                               FROM ({IMPORT_ROW}) i
                               ORDER BY created_at DESC""")
         rows = [dict(r) for r in await cur.fetchall()]
@@ -147,6 +149,7 @@ async def mapping_fields(user: CurrentUser) -> dict[str, Any]:
                               FROM ({IMPORT_ROW}) i
                               WHERE proposal IS NOT NULL
                                 AND status IN ('parsed','mapped','ready')
+                                AND id::text <> ALL ({EXCLUDED_IMPORTS})
                               ORDER BY created_at DESC""")
         files = [dict(r) for r in await cur.fetchall()]
         await cur.execute("SELECT name, category, data_type, tier, level FROM core.variable "
@@ -158,6 +161,43 @@ async def mapping_fields(user: CurrentUser) -> dict[str, Any]:
         vars_.setdefault(v["name"], v)
     return {"files": files, "variables": list(vars_.values()),
             "categories": sorted(set(categories()) | {v["category"] for v in company_vars})}
+
+
+class Hidden(BaseModel):
+    hidden: bool
+
+
+@router.put("/imports/{import_id}/hidden")
+async def set_hidden(import_id: str, body: Hidden, user: CurrentUser) -> dict[str, Any]:
+    """Hide an import from the app without deleting anything.
+
+    A hidden import keeps every row it wrote and stays in the history; plans, chat and
+    mapping simply stop counting it. The set is a company config version, so this is
+    reversible and leaves a trail of who changed it.
+    """
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute("SELECT 1 FROM raw.import_event WHERE import_id=%s", (import_id,))
+        if not await cur.fetchone():
+            raise HTTPException(404, "file not found")
+        await cur.execute("""SELECT id::text, config FROM meta.config_version
+                             WHERE company_id = %s OR company_id IS NULL
+                             ORDER BY (company_id IS NULL), created_at DESC LIMIT 1""", (user.company_id,))
+        row = await cur.fetchone()
+        if not row:
+            raise HTTPException(409, "No business configuration has been seeded")
+        cfg = dict(row["config"] or {})
+        current = list((cfg.get("imports") or {}).get("excluded") or [])
+        after = sorted(set(current) | {import_id}) if body.hidden else [x for x in current if x != import_id]
+        if after == current:
+            return {"import_id": import_id, "hidden": body.hidden}
+        cfg["imports"] = {**(cfg.get("imports") or {}), "excluded": after}
+        new_cfg = PlanConfig(cfg)
+        await cur.execute(
+            """INSERT INTO meta.config_version (company_id, parent_id, config, sha256, created_by, note)
+               VALUES (%s,%s,%s,%s,%s,%s)""",
+            (user.company_id, row["id"], Jsonb(new_cfg.as_dict()), new_cfg.sha256, user.user_id,
+             f"{'hid' if body.hidden else 'unhid'} an import (Import data)"))
+    return {"import_id": import_id, "hidden": body.hidden}
 
 
 @router.get("/imports/{import_id}")
