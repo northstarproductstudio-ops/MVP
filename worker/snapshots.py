@@ -12,7 +12,7 @@ from psycopg.types.json import Jsonb
 from core.domain import entity_resolution as er
 from core.domain.snapshot import DATA_TABLES, MAP_TABLES, PLAN_TABLES, Snapshot, build_snapshot
 from core.plan_config import PlanConfig
-from core.sql import EXCLUDED_IMPORTS, IMPORT_ROW
+from core.sql import IMPORT_ROW, excluded_imports
 from core.storage import Store, snapshot_key
 from worker.repo import load_table
 
@@ -38,8 +38,8 @@ def ready_datasets(conn: psycopg.Connection, company_id: str, session_id: str | 
     _ = session_id
     return [dict(r) for r in conn.execute(
         f"SELECT id::text, file_type, created_at FROM ({IMPORT_ROW}) i WHERE company_id=%s "
-        f"AND status='ready' AND i.id::text <> ALL ({EXCLUDED_IMPORTS}) "
-        "ORDER BY created_at, id", (company_id,)).fetchall()]
+        f"AND status='ready' AND i.id::text <> ALL ({excluded_imports('%s::uuid')}) "
+        "ORDER BY created_at, id", (company_id, company_id)).fetchall()]
 
 
 def snapshot_is_current(conn: psycopg.Connection, company_id: str, session_id: str) -> str | None:

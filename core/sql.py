@@ -26,11 +26,21 @@ JOIN raw.inbox_file f ON f.inbox_file_id = e.inbox_file_id
 # offered for mapping. The set lives in the company's config version, so hiding is
 # versioned and reversible like every other setting and needs no new column.
 #
-# Use as:  f"... WHERE ... AND i.id::text <> ALL ({EXCLUDED_IMPORTS})"
-EXCLUDED_IMPORTS = """
+# The company has to be named explicitly. Only the API runs inside tenant_transaction, so
+# meta.current_company() is NULL in the worker, and defaulting to it there silently
+# matched the global config instead -- an empty list, so nothing was hidden from a plan.
+#
+#   API    f"... AND i.id::text <> ALL ({excluded_imports()})"
+#   worker f"... AND i.id::text <> ALL ({excluded_imports('%s::uuid')})"  + company_id arg
+def excluded_imports(company: str = "meta.current_company()") -> str:
+    return f"""
 coalesce((SELECT array(SELECT jsonb_array_elements_text(cv.config->'imports'->'excluded'))
           FROM meta.config_version cv
-          WHERE cv.company_id = meta.current_company() OR cv.company_id IS NULL
+          WHERE cv.company_id = {company} OR cv.company_id IS NULL
           ORDER BY (cv.company_id IS NULL), cv.created_at DESC
-          LIMIT 1), '{}')
+          LIMIT 1), '{{}}')
 """
+
+
+# Back-compat for call sites that run inside tenant_transaction.
+EXCLUDED_IMPORTS = excluded_imports()
