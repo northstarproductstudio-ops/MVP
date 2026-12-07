@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from api.routers.browse import DATA, FAMILIES, MASTERS, QUEUES, Relation, column_name
+from api.routers.browse import FAMILIES, MODULE_ORDER, MODULES, QUEUES, Relation, column_name
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ROOT / "migrations"
@@ -45,25 +45,41 @@ def test_no_relation_smuggles_an_expression_into_sql(family: str, name: str, rel
         assert bad not in blob, f"{family}/{name} contains {bad!r}"
 
 
-def test_the_shared_filters_reach_every_data_module() -> None:
-    """The brief filters /data by channel, city, period and sku. All four, every module."""
-    for name, rel in DATA.items():
+# The modules built on a fact table: these carry a business date and the full filter set.
+FACT_MODULES = ("sales", "supply", "inventory", "market")
+
+
+def test_the_shared_filters_reach_every_fact_module() -> None:
+    """The brief filters by channel, city, period and sku. All four, every fact module."""
+    for name in FACT_MODULES:
+        rel = MODULES[name]
         assert rel.channel_column, f"{name} cannot be filtered by channel"
         assert rel.city_column, f"{name} cannot be filtered by city"
         assert rel.date_column, f"{name} cannot be filtered by period"
         assert rel.sku_column, f"{name} cannot be filtered by sku"
 
 
-def test_every_data_row_links_to_its_import() -> None:
-    for name, rel in DATA.items():
-        assert any(column_name(c) == "import_id" for c in rel.columns), f"{name} rows cannot link to their import event"
+def test_every_module_has_a_tab_and_every_tab_a_module() -> None:
+    """MODULE_ORDER is what the screen renders; a name in one and not the other is a gap."""
+    assert [n for n, _ in MODULE_ORDER] == ["sku", "sales", "channel", "geography",
+                                            "inventory", "supply", "market"]
+    assert sorted(MODULES) == sorted(n for n, _ in MODULE_ORDER)
+    assert all(label for _, label in MODULE_ORDER), "a tab with no label"
 
 
-def test_masters_archive_and_never_delete() -> None:
-    for name, rel in MASTERS.items():
+def test_every_fact_row_links_to_its_import() -> None:
+    for name in FACT_MODULES:
+        assert any(column_name(c) == "import_id" for c in MODULES[name].columns), \
+            f"{name} rows cannot link to their import event"
+
+
+def test_editable_modules_archive_and_never_delete() -> None:
+    for name, rel in MODULES.items():
+        if not rel.editable:
+            continue
         cols = {column_name(c) for c in rel.columns}
-        assert rel.editable, f"{name} is not editable"
-        assert "archived_at" in cols or "lifecycle" in cols, f"{name} offers no archive state"
+        assert rel.archive, f"{name} is editable but cannot be archived"
+        assert "archived_at" in cols, f"{name} offers no archive state"
 
 
 def test_the_four_queues_the_brief_names_all_exist() -> None:

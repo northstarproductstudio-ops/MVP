@@ -9,7 +9,7 @@ import type { Json } from "../api";
 import { IconButton } from "./ui";
 
 export type NavId = "chats" | "saved" | "crosswalk" | "settings" | "pipeline"
-  | "browse" | "masters" | "io";
+  | "browse" | "io";
 
 // chats share a title, so each row carries when it was started: a time today, else the date
 const started = (iso: string) => {
@@ -56,12 +56,11 @@ export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCoun
         <IconButton icon={collapsed ? PanelLeftOpen : PanelLeftClose} label={collapsed ? "Expand navigation" : "Collapse navigation"} size="sm" onClick={() => setCollapsed(!collapsed)} />
       </div>
       <div className="stack" style={{ gap: 2 }}>
-        <NavItem icon={Database} label="Data" active={active === "saved"} onClick={() => onNav("saved")} />
+        <NavItem icon={Database} label="Import Data" active={active === "saved"} onClick={() => onNav("saved")} />
         <NavItem icon={MessageSquare} label="Chats" active={active === "chats"} onClick={() => onNav("chats")} />
         <NavItem icon={Workflow} label="Pipeline" active={active === "pipeline"} onClick={() => onNav("pipeline")} />
-        <NavItem icon={Table2} label="Tables" active={active === "browse"} onClick={() => onNav("browse")} />
-        <NavItem icon={Database} label="Masters" active={active === "masters"} onClick={() => onNav("masters")} />
-        <NavItem icon={Inbox} label="Import/Export" active={active === "io"} onClick={() => onNav("io")} />
+        <NavItem icon={Table2} label="Modules" active={active === "browse"} onClick={() => onNav("browse")} />
+        <NavItem icon={Inbox} label="History" active={active === "io"} onClick={() => onNav("io")} />
         <NavItem icon={ArrowLeftRight} label="Data mapping" active={active === "crosswalk"} count={crosswalkCount} onClick={() => onNav("crosswalk")} />
         <NavItem icon={Settings} label="Settings" active={active === "settings"} onClick={() => onNav("settings")} />
       </div>

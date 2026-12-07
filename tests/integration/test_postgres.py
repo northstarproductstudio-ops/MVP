@@ -506,13 +506,13 @@ def test_one_table_endpoint_serves_data_links_and_masters(db, monkeypatch):
         cid, _ = _stock_a_company(su)
     browse, call = _api(db, monkeypatch)
 
-    out = call(browse.browse, "data", "sellin", company=cid)
+    out = call(browse.browse, "modules", "sales", company=cid)
     assert out["total"] == 1 and out["rows"][0]["sku_code"] == "SKU1"
     assert "import_id" in out["columns"], "a data row must link to its import event"
     assert out["rows"][0]["channel_code"] == "blinkit" and out["rows"][0]["city"] == "Bangalore"
 
     # The same shape comes back for every family, which is what lets one component read it.
-    for family, name in (("masters", "product"), ("masters", "channel"), ("masters", "city")):
+    for family, name in (("modules", "sku"), ("modules", "channel"), ("modules", "geography")):
         o = call(browse.browse, family, name, company=cid)
         assert set(o) >= {"total", "columns", "rows", "editable", "archivable"}, (family, name)
         assert o["total"] >= 1, (family, name)
@@ -523,14 +523,14 @@ def test_filters_are_query_parameters_and_actually_filter(db, monkeypatch):
         cid, _ = _stock_a_company(su)
     browse, call = _api(db, monkeypatch)
 
-    assert call(browse.browse, "data", "sellin", company=cid, channel="blinkit")["total"] == 1
-    assert call(browse.browse, "data", "sellin", company=cid, channel="zepto")["total"] == 0
-    assert call(browse.browse, "data", "sellin", company=cid, city="bangalore")["total"] == 1
-    assert call(browse.browse, "data", "sellin", company=cid, period="2026-09")["total"] == 1
-    assert call(browse.browse, "data", "sellin", company=cid, period="2026-10")["total"] == 0
-    assert call(browse.browse, "data", "sellin", company=cid, sku="SKU1")["total"] == 1
+    assert call(browse.browse, "modules", "sales", company=cid, channel="blinkit")["total"] == 1
+    assert call(browse.browse, "modules", "sales", company=cid, channel="zepto")["total"] == 0
+    assert call(browse.browse, "modules", "sales", company=cid, city="bangalore")["total"] == 1
+    assert call(browse.browse, "modules", "sales", company=cid, period="2026-09")["total"] == 1
+    assert call(browse.browse, "modules", "sales", company=cid, period="2026-10")["total"] == 0
+    assert call(browse.browse, "modules", "sales", company=cid, sku="SKU1")["total"] == 1
     with pytest.raises(HTTPException) as bad:
-        call(browse.browse, "data", "sellin", company=cid, period="2026/09")
+        call(browse.browse, "modules", "sales", company=cid, period="2026/09")
     assert bad.value.status_code == 400
 
 
@@ -538,7 +538,7 @@ def test_an_unknown_relation_is_a_404_not_a_query(db, monkeypatch):
     with psycopg.connect(db, autocommit=True) as su:
         cid, _ = _company(su)
     browse, call = _api(db, monkeypatch)
-    for family, name in (("data", "sellin_line; DROP TABLE core.company"), ("masters", "nope"), ("nope", "product")):
+    for family, name in (("modules", "sales; DROP TABLE core.company"), ("modules", "nope"), ("nope", "sku")):
         with pytest.raises(HTTPException) as e:
             call(browse.browse, family, name, company=cid)
         assert e.value.status_code == 404
@@ -553,14 +553,14 @@ def test_archiving_a_master_retires_it_and_deletes_nothing(db, monkeypatch):
         pid = su.execute("SELECT product_id FROM core.product WHERE company_id=%s", (cid,)).fetchone()["product_id"]
     browse, call = _api(db, monkeypatch)
 
-    call(browse.archive, "masters", "product", str(pid), company=cid)
+    call(browse.archive, "modules", "sku", str(pid), company=cid)
     with psycopg.connect(db, row_factory=dict_row) as su:
         prod = su.execute("SELECT archived_at, status FROM core.product WHERE product_id=%s", (pid,)).fetchone()
         assert prod is not None, "archive must retire the row, not delete it"
         assert prod["archived_at"] is not None and prod["status"] == "discontinued"
     # Archived rows leave the default view but are still reachable.
-    assert call(browse.browse, "masters", "product", company=cid)["total"] == 0
-    assert call(browse.browse, "masters", "product", company=cid, include_archived=True)["total"] == 1
+    assert call(browse.browse, "modules", "sku", company=cid)["total"] == 0
+    assert call(browse.browse, "modules", "sku", company=cid, include_archived=True)["total"] == 1
 
 
 def test_masters_can_be_created_and_edited_but_only_on_listed_columns(db, monkeypatch):
@@ -570,16 +570,16 @@ def test_masters_can_be_created_and_edited_but_only_on_listed_columns(db, monkey
         cid, _ = _company(su)
     browse, call = _api(db, monkeypatch)
 
-    made = call(browse.create_master, "city", MasterRow(values={"city_code": "pune", "name": "Pune", "tier": "tier1"}),
-                company=cid)
-    call(browse.edit_master, "city", made["created"], MasterRow(values={"tier": "metro"}), company=cid)
-    row = call(browse.browse, "masters", "city", company=cid)["rows"][0]
+    made = call(browse.create_master, "geography",
+                MasterRow(values={"city_code": "pune", "name": "Pune", "tier": "tier1"}), company=cid)
+    call(browse.edit_master, "geography", made["created"], MasterRow(values={"tier": "metro"}), company=cid)
+    row = call(browse.browse, "modules", "geography", company=cid)["rows"][0]
     assert row["city_code"] == "pune" and row["tier"] == "metro"
 
     # A column the registry does not list cannot be written, whatever the caller sends.
     for body in (MasterRow(values={"company_id": str(uuid.uuid4())}), MasterRow(values={"city_id": "x"})):
         with pytest.raises(HTTPException) as e:
-            call(browse.edit_master, "city", made["created"], body, company=cid)
+            call(browse.edit_master, "geography", made["created"], body, company=cid)
         assert e.value.status_code == 400
 
 

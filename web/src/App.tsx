@@ -30,11 +30,11 @@ type Route =
   | { page: "pipeline" }
   // Phase 3 flat routes. Channel, city, period and sku live in the query string, never
   // in the path, so a filtered view is a link anyone can paste.
-  | { page: "browse"; family: "data" | "masters"; name: string; filters: BrowseFilters }
+  | { page: "browse"; name: string; filters: BrowseFilters }
   | { page: "io"; tab: "imports" | "exports"; id?: string }
   | { page: "home" };
 
-const DEFAULT_RELATION = { data: "sellin", masters: "product" } as const;
+const DEFAULT_MODULE = "sales";
 const FILTER_KEYS = ["channel", "city", "period", "sku", "q", "include_archived"] as const;
 
 function readFilters(hash: string): BrowseFilters {
@@ -49,14 +49,14 @@ function readFilters(hash: string): BrowseFilters {
   return out;
 }
 
-function browseHash(family: string, name: string, f: BrowseFilters): string {
+function browseHash(name: string, f: BrowseFilters): string {
   const p = new URLSearchParams();
   for (const k of FILTER_KEYS) {
     const v = (f as Record<string, unknown>)[k];
     if (v !== undefined && v !== null && v !== "" && v !== false) p.set(k, String(v));
   }
   const q = p.toString();
-  return `#/${family}/${name}${q ? `?${q}` : ""}`;
+  return `#/modules/${name}${q ? `?${q}` : ""}`;
 }
 
 function parse(): Route {
@@ -69,11 +69,8 @@ function parse(): Route {
   if (h.startsWith("#/crosswalk")) return { page: "crosswalk" };
   if (h.startsWith("#/settings")) return { page: "settings" };
   if (h.startsWith("#/pipeline")) return { page: "pipeline" };
-  m = h.match(/^#\/(data|masters)(?:\/([a-z_]+))?/);
-  if (m) {
-    const family = m[1] as "data" | "masters";
-    return { page: "browse", family, name: m[2] ?? DEFAULT_RELATION[family], filters: readFilters(h) };
-  }
+  m = h.match(/^#\/modules(?:\/([a-z_]+))?/);
+  if (m) return { page: "browse", name: m[1] ?? DEFAULT_MODULE, filters: readFilters(h) };
   // Import and Export are one module with two tabs; the old paths stay so links keep working.
   m = h.match(/^#\/(imports|exports)(?:\/([0-9a-f-]+))?/);
   if (m) return { page: "io", tab: m[1] as "imports" | "exports", id: m[2] };
@@ -212,7 +209,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   const [error, setError] = useState<string | null>(null);
   const [cwCount, setCwCount] = useState<number | null>(null);
   // What the one table component can be pointed at.
-  const [relations, setRelations] = useState<Record<string, string[]>>({});
+  const [modules, setModules] = useState<{ name: string; label: string }[]>([]);
   const [pending, setPending] = useState<string | null>(null);
   const [draft, setDraft] = useState<string | null>(null);
   const sid = route.page === "chat" || route.page === "report" ? route.sid : null;
@@ -227,7 +224,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   useEffect(() => {
     loadSessions().catch((e) => setError(e.message));
     loadCw();
-    api.browseFamilies().then(setRelations).catch(() => setRelations({}));
+    api.browseFamilies().then((r) => setModules(r.modules ?? [])).catch(() => setModules([]));
   }, [loadSessions, loadCw]);
 
   const newChat = async () => {
@@ -299,12 +296,12 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
 
   const active: NavId = route.page === "saved" ? "saved" : route.page === "crosswalk" ? "crosswalk"
     : route.page === "settings" ? "settings" : route.page === "pipeline" ? "pipeline"
-    : route.page === "browse" ? (route.family === "data" ? "browse" : "masters")
+    : route.page === "browse" ? "browse"
     : route.page === "io" ? "io" : "chats";
   const datasets: Json[] = session?.datasets ?? [];
   const here = route.page === "saved" ? "Data" : route.page === "crosswalk" ? "Data mapping"
     : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline"
-    : route.page === "browse" ? `${route.family[0].toUpperCase()}${route.family.slice(1)} · ${route.name.replace(/_/g, " ")}`
+    : route.page === "browse" ? `Modules · ${modules.find((m) => m.name === route.name)?.label ?? route.name}`
     : route.page === "io" ? (route.tab === "imports" ? "Import / Export · Import" : "Import / Export · Export")
     : session ? (session.title || "New chat") : "Chat";
 
@@ -316,10 +313,9 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   else if (route.page === "settings") body = <SettingsScreen />;
   else if (route.page === "pipeline") body = <PipelineScreen />;
   else if (route.page === "browse") body = (
-    <BrowseScreen family={route.family} name={route.name} options={relations[route.family] ?? []}
-      filters={route.filters}
-      onFilters={(f) => go(browseHash(route.family, route.name, f))}
-      onRelation={(n) => go(browseHash(route.family, n, route.filters))}
+    <BrowseScreen name={route.name} options={modules} filters={route.filters}
+      onFilters={(f) => go(browseHash(route.name, f))}
+      onRelation={(n) => go(browseHash(n, route.filters))}
       onImport={(importId) => go(`#/imports/${importId}`)} />
   );
   else if (route.page === "io") {
@@ -361,8 +357,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
           else if (n === "crosswalk") go("#/crosswalk");
           else if (n === "settings") go("#/settings");
           else if (n === "pipeline") go("#/pipeline");
-          else if (n === "browse") go("#/data");
-          else if (n === "masters") go("#/masters");
+          else if (n === "browse") go("#/modules");
           else if (n === "io") go("#/imports");
           else { const s = lastChat(sessions); go(s ? chatHash(s) : "#/"); }
         }}

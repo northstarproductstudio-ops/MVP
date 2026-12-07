@@ -83,7 +83,7 @@ export const api = {
     return req("/crosswalk", { method: "POST", body: fd });
   },
   // Phase 3: one table endpoint behind every data, link and master screen.
-  browseFamilies: () => req<Record<string, string[]>>("/browse"),
+  browseFamilies: () => req<{ modules: { name: string; label: string }[] }>("/browse"),
   browse: (family: string, name: string, f: BrowseFilters = {}) =>
     req(`/browse/${family}/${name}${qs(f)}`),
   archiveRow: (family: string, name: string, id: string) =>

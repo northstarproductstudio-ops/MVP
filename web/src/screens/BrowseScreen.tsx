@@ -1,4 +1,4 @@
-// Phase 3: one table over data and masters. The family and relation decide what is
+// Phase 3: one table over the planning modules. The family and relation decide what is
 // fetched; everything else — filters, paging, archive, edit — behaves identically, because
 // the server returns the same shape for all three.
 //
@@ -32,10 +32,9 @@ function Cell({ column, value, onImport }: { column: string; value: unknown; onI
   return <>{String(value)}</>;
 }
 
-export function BrowseScreen({ family, name, options, filters, onFilters, onRelation, onImport }: {
-  family: "data" | "masters";
+export function BrowseScreen({ name, options, filters, onFilters, onRelation, onImport }: {
   name: string;
-  options: string[];
+  options: { name: string; label: string }[];
   filters: BrowseFilters;
   onFilters: (f: BrowseFilters) => void;
   onRelation: (name: string) => void;
@@ -46,15 +45,18 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState<Json | null>(null);
   const [offset, setOffset] = useState(0);
+  const label = options.find((o) => o.name === name)?.label ?? title(name);
+  const allowed: string[] = page?.filters ?? [];
+  const rowLabel: string = page?.row_label ?? label;
 
   const load = () => {
     setError(null);
-    api.browse(family, name, { ...filters, limit: PAGE, offset })
+    api.browse("modules", name, { ...filters, limit: PAGE, offset })
       .then(setPage)
       .catch((e) => setError(e.message));
   };
-  useEffect(() => { setOffset(0); }, [family, name]);
-  useEffect(load, [family, name, JSON.stringify(filters), offset]); // eslint-disable-line
+  useEffect(() => { setOffset(0); }, [name]);
+  useEffect(load, [name, JSON.stringify(filters), offset]); // eslint-disable-line
 
   const act = (run: Promise<unknown>) => {
     setBusy(true);
@@ -70,41 +72,48 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
       <div className="inner">
         <div className="pagehead">
           <div className="stack">
-            <h1>{title(family)}</h1>
+            <h1>{label}</h1>
             <p className="muted">
-              {family === "data" ? "Rows as they were imported. Every row links to the import event that wrote it."
-                : "Masters. Create and edit here; archive instead of deleting."}
+              {page?.editable?.length
+                ? "Create and edit here; archiving retires a row rather than deleting it."
+                : "Rows as they were imported. Every row links to the import event that wrote it."}
             </p>
           </div>
-          {family === "masters" && page?.editable?.length
-            ? <Button variant="primary" icon={Plus} onClick={() => setEdit({})}>New {name}</Button>
+          {page?.editable?.length
+            ? <Button variant="primary" icon={Plus} onClick={() => setEdit({})}>New {rowLabel}</Button>
             : null}
         </div>
 
-        <div className="tabs" role="tablist" aria-label={`${family} tables`}>
+        <div className="tabs" role="tablist" aria-label="Planning modules">
           {options.map((o) => (
-            <button key={o} type="button" role="tab" className="tab" aria-selected={o === name}
-              onClick={() => onRelation(o)}>{title(o)}</button>
+            <button key={o.name} type="button" role="tab" className="tab" aria-selected={o.name === name}
+              onClick={() => onRelation(o.name)}>{o.label}</button>
           ))}
         </div>
 
-        {family === "data" ? <Readiness /> : null}
+        {name === "market" || name === "channel" ? <Readiness /> : null}
 
         <section className="card">
           <div className="card-head">
             <span className="row" style={{ flexWrap: "wrap", gap: 8 }}>
               <SearchField value={filters.q ?? ""} onChange={(q) => onFilters({ ...filters, q })}
                 placeholder="Search this table" width={200} />
-              <SearchField value={filters.channel ?? ""} onChange={(channel) => onFilters({ ...filters, channel })}
-                placeholder="Channel" width={130} label="Channel" />
-              <SearchField value={filters.city ?? ""} onChange={(city) => onFilters({ ...filters, city })}
-                placeholder="City" width={130} label="City" />
-              {family === "data" && (
+              {allowed.includes("channel") && (
+                <SearchField value={filters.channel ?? ""} onChange={(channel) => onFilters({ ...filters, channel })}
+                  placeholder="Channel" width={130} label="Channel" />
+              )}
+              {allowed.includes("city") && (
+                <SearchField value={filters.city ?? ""} onChange={(city) => onFilters({ ...filters, city })}
+                  placeholder="City" width={130} label="City" />
+              )}
+              {allowed.includes("period") && (
                 <SearchField value={filters.period ?? ""} onChange={(period) => onFilters({ ...filters, period })}
                   placeholder="YYYY-MM" width={110} label="Period" />
               )}
-              <SearchField value={filters.sku ?? ""} onChange={(sku) => onFilters({ ...filters, sku })}
-                placeholder="SKU" width={120} label="SKU" />
+              {allowed.includes("sku") && (
+                <SearchField value={filters.sku ?? ""} onChange={(sku) => onFilters({ ...filters, sku })}
+                  placeholder="SKU" width={120} label="SKU" />
+              )}
             </span>
             <span className="row">
               <label className="row t-caption" style={{ gap: 6 }}>
@@ -116,8 +125,8 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
           </div>
 
           {error ? <ErrorBlank text={`That table didn’t load. Nothing was changed. ${error}`} onAction={load} />
-            : !page ? <Loading text={`Loading ${title(name)}.`} />
-            : !rows.length && !total ? <Empty text={`No rows in ${title(name)} yet.`} />
+            : !page ? <Loading text={`Loading ${label}.`} />
+            : !rows.length && !total ? <Empty text={`No rows in ${label} yet.`} />
             : !rows.length ? <NoResults count={`0 of ${total} rows`} text="No rows match these filters."
                 action="Clear filters" onAction={() => onFilters({})} />
             : (
@@ -146,7 +155,7 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
                                   : null}
                                 {page.archivable
                                   ? <IconButton icon={Archive} label="Archive" size="sm" disabled={busy}
-                                      onClick={() => act(api.archiveRow(family, name, String(r.id)))} />
+                                      onClick={() => act(api.archiveRow("modules", name, String(r.id)))} />
                                   : null}
                               </span>
                             </td>
@@ -171,7 +180,7 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
         </section>
 
         {edit && page?.editable?.length ? (
-          <MasterEditor name={name} columns={page.editable} row={edit} onClose={() => setEdit(null)}
+          <MasterEditor name={name} label={rowLabel} columns={page.editable} row={edit} onClose={() => setEdit(null)}
             onSaved={() => { setEdit(null); load(); }} />
         ) : null}
       </div>
@@ -209,8 +218,8 @@ function Readiness() {
   );
 }
 
-function MasterEditor({ name, columns, row, onClose, onSaved }: {
-  name: string; columns: string[]; row: Json; onClose: () => void; onSaved: () => void;
+function MasterEditor({ name, label, columns, row, onClose, onSaved }: {
+  name: string; label: string; columns: string[]; row: Json; onClose: () => void; onSaved: () => void;
 }) {
   const [values, setValues] = useState<Json>(() =>
     Object.fromEntries(columns.map((c) => [c, row[c] ?? ""])));
@@ -228,7 +237,7 @@ function MasterEditor({ name, columns, row, onClose, onSaved }: {
   };
 
   return (
-    <Dialog title={`${existing ? "Edit" : "New"} ${title(name)}`} onClose={onClose}
+    <Dialog title={`${existing ? "Edit" : "New"} ${label}`} onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button>
         <Button variant="primary" busy={busy} onClick={save}>{existing ? "Save" : "Create"}</Button></>}>
       <div className="stack" style={{ gap: 10 }}>
@@ -243,7 +252,7 @@ function MasterEditor({ name, columns, row, onClose, onSaved }: {
           </label>
         ))}
         <p className="t-caption muted">
-          Archiving is how a master is retired. There is no delete.
+          Archiving is how a row is retired. There is no delete.
         </p>
       </div>
     </Dialog>

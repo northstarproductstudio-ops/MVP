@@ -1,4 +1,4 @@
-"""Phase 3: one table endpoint over data and masters, plus the review queues.
+"""Phase 3: one table endpoint over the planning modules, plus the review queues.
 
 Every screen in the brief is the same screen with a different relation behind it, so this
 is one handler per family rather than one per table. What varies — the relation, the
@@ -43,7 +43,9 @@ class Relation:
     # What archiving sets besides archived_at. Each master has its own status vocabulary,
     # so there is no single "inactive" to write.
     archived_state: tuple[str, str] | None = None
-    editable: tuple[str, ...] = ()            # columns a master screen may create or edit
+    editable: tuple[str, ...] = ()            # columns the screen may create or edit
+    label: str = ""                           # tab label; the key is the route segment
+    row_label: str = ""                       # what one row is called, for "New …"
 
 
 _FACT_JOIN = """
@@ -53,28 +55,32 @@ _FACT_JOIN = """
   LEFT JOIN core.product pr ON pr.product_id = x.product_id
 """
 
-DATA: dict[str, Relation] = {
-    "sellin": Relation(
+MODULES: dict[str, Relation] = {
+    # --- what moved, where, at what value. The only feed a plan cannot run without.
+    "sales": Relation(
         sql=_FACT_JOIN.format(t="sellin_line"),
         columns=("x.id::text AS id", "x.import_id::text AS import_id", "x.order_date", "x.ingested_at", "ch.channel_code", "ct.name AS city",
                  "pr.sku_code", "x.item_name", "x.customer_name", "x.qty_ordered", "x.qty_invoiced", "x.qty_uom",
                  "x.item_price", "x.mrp", "x.currency", "x.is_internal"),
         date_column="x.order_date", channel_column="ch.channel_code", city_column="ct.city_code",
         sku_column="pr.sku_code", order_by="x.order_date DESC, x.id"),
-    "po": Relation(
+    # --- what we ordered and what actually arrived.
+    "supply": Relation(
         sql=_FACT_JOIN.format(t="po_line") + " LEFT JOIN core.facility fa ON fa.facility_id = x.facility_id",
         columns=("x.id::text AS id", "x.import_id::text AS import_id", "x.po_date", "x.ingested_at", "ch.channel_code", "ct.name AS city",
                  "fa.name AS facility", "pr.sku_code", "x.po_number", "x.platform_item_id", "x.qty_ordered",
                  "x.qty_received", "x.qty_open", "x.qty_uom", "x.unit_cost", "x.currency", "x.status"),
         date_column="x.po_date", channel_column="ch.channel_code", city_column="ct.city_code",
         sku_column="pr.sku_code", order_by="x.po_date DESC, x.id"),
-    "stock": Relation(
+    # --- what is already sitting on the shelf.
+    "inventory": Relation(
         sql=_FACT_JOIN.format(t="stock_snapshot") + " LEFT JOIN core.facility fa ON fa.facility_id = x.facility_id",
         columns=("x.id::text AS id", "x.import_id::text AS import_id", "x.snapshot_date", "x.ingested_at", "ch.channel_code", "ct.name AS city",
                  "fa.name AS facility", "pr.sku_code", "x.platform_item_id", "x.soh_units", "x.qty_uom",
                  "x.run_rate", "x.doh"),
         date_column="x.snapshot_date", channel_column="ch.channel_code", city_column="ct.city_code",
         sku_column="pr.sku_code", order_by="x.snapshot_date DESC, x.id"),
+    # --- what is happening outside our own sales.
     "market": Relation(
         sql=_FACT_JOIN.format(t="market_daily") + " LEFT JOIN core.dark_store ds ON ds.dark_store_id = x.dark_store_id",
         columns=("x.id::text AS id", "x.import_id::text AS import_id", "x.market_date", "x.ingested_at", "ch.channel_code", "ct.name AS city",
@@ -82,39 +88,42 @@ DATA: dict[str, Relation] = {
                  "x.sp", "x.mrp", "x.currency", "x.presence", "x.stock_status", "x.osa_pct"),
         date_column="x.market_date", channel_column="ch.channel_code", city_column="ct.city_code",
         sku_column="pr.sku_code", order_by="x.market_date DESC, x.id"),
-}
-
-MASTERS: dict[str, Relation] = {
-    "product": Relation(
+    # --- what we are planning, and in what pack.
+    "sku": Relation(
         sql="FROM core.product x",
         columns=("x.product_id::text AS id", "x.sku_code", "x.name", "x.brand", "x.category", "x.pack_description",
                  "x.default_units_per_case", "x.shelf_life_days", "x.status", "x.archived_at"),
         sku_column="x.sku_code", order_by="x.sku_code", archive=("product", "product_id"),
-        archived_state=("status", "discontinued"), editable=("sku_code", "name", "brand", "category", "pack_description", "default_units_per_case",
-                  "shelf_life_days", "status")),
+        archived_state=("status", "discontinued"), row_label="SKU",
+        editable=("sku_code", "name", "brand", "category", "pack_description",
+                  "default_units_per_case", "shelf_life_days", "status")),
+    # --- which platform a row belongs to.
     "channel": Relation(
         sql="FROM core.channel x",
         columns=("x.channel_id::text AS id", "x.channel_code", "x.name", "x.po_model", "x.settlement_terms",
                  "x.case_rounding_rule", "x.status", "x.archived_at"),
         channel_column="x.channel_code", order_by="x.channel_code", archive=("channel", "channel_id"),
-        archived_state=("status", "closed"), editable=("channel_code", "name", "po_model", "settlement_terms", "case_rounding_rule", "status")),
-    "city": Relation(
+        archived_state=("status", "closed"), row_label="channel",
+        editable=("channel_code", "name", "po_model", "settlement_terms",
+                  "case_rounding_rule", "status")),
+    # --- which city a row belongs to.
+    "geography": Relation(
         sql="FROM core.city x",
         columns=("x.city_id::text AS id", "x.city_code", "x.name", "x.tier", "x.status", "x.archived_at"),
         city_column="x.city_code", order_by="x.name", archive=("city", "city_id"),
-        archived_state=("status", "inactive"), editable=("city_code", "name", "tier", "status")),
-    "dark_store": Relation(
-        sql="""FROM core.dark_store x JOIN core.channel ch ON ch.channel_id = x.channel_id
-               LEFT JOIN core.city ct ON ct.city_id = x.city_id""",
-        columns=("x.dark_store_id::text AS id", "x.raw_name", "ch.channel_code", "ct.name AS city", "x.lifecycle",
-                 "x.first_seen", "x.last_seen"),
-        channel_column="ch.channel_code", city_column="ct.city_code", order_by="x.raw_name",
-        # A dark store has no archived_at: its lifecycle column is where it retires to.
-        archive=("dark_store", "dark_store_id"), archived_state=("lifecycle", "closed"),
-        editable=("lifecycle",)),
+        archived_state=("status", "inactive"), row_label="city", editable=("city_code", "name", "tier", "status")),
 }
 
-FAMILIES: dict[str, dict[str, Relation]] = {"data": DATA, "masters": MASTERS}
+# One family now. The path keeps its shape so /browse/modules/<name> reads the same way
+# the data and masters paths used to.
+FAMILIES: dict[str, dict[str, Relation]] = {"modules": MODULES}
+
+# Tab order, and how each name is spelled on screen. Order is the planning order: what we
+# sell, where it goes, what is on hand, what is coming, what the market is doing.
+MODULE_ORDER: tuple[tuple[str, str], ...] = (
+    ("sku", "SKU"), ("sales", "Sales"), ("channel", "Channel"), ("geography", "Geography"),
+    ("inventory", "Inventory"), ("supply", "Supply"), ("market", "Market"),
+)
 
 
 async def _count(cur: Any, sql: str, args: dict[str, Any] | None = None) -> int:
@@ -165,11 +174,12 @@ def _where(rel: Relation, channel: str | None, city: str | None, period: str | N
 async def browse(family: str, name: str, user: CurrentUser, channel: str | None = None, city: str | None = None,
                  period: str | None = None, sku: str | None = None, q: str | None = None,
                  include_archived: bool = False, limit: int = PAGE, offset: int = 0) -> dict[str, Any]:
-    """One table, filtered. Same shape for data and masters so one component reads it."""
+    """One table, filtered. Every module returns the same shape, so one component reads them all."""
     rel = _relation(family, name)
     where, args = _where(rel, channel, city, period, sku, q)
-    if not include_archived and family == "masters":
-        where += " AND x.lifecycle <> 'closed'" if name == "dark_store" else " AND x.archived_at IS NULL"
+    # A relation that can be archived hides its archived rows unless asked for them.
+    if not include_archived and rel.archive:
+        where += " AND x.archived_at IS NULL"
     cols = ", ".join(rel.columns)
     async with tenant_transaction(pool(), user.company_id) as cur:
         total = await _count(cur, f"SELECT count(*) AS n {rel.sql} WHERE {where}", args)  # noqa: S608
@@ -179,13 +189,18 @@ async def browse(family: str, name: str, user: CurrentUser, channel: str | None 
         rows = [dict(r) for r in await cur.fetchall()]
     return {"family": family, "name": name, "total": total, "limit": min(limit, MAX_PAGE), "offset": offset,
             "columns": [column_name(c) for c in rel.columns],
-            "editable": list(rel.editable), "archivable": rel.archive is not None, "rows": rows}
+            # Which of the shared filters this module can actually serve. Asking for one it
+            # cannot is a 400, so the screen only offers the ones listed here.
+            "filters": [k for k, col in (("channel", rel.channel_column), ("city", rel.city_column),
+                                         ("period", rel.date_column), ("sku", rel.sku_column)) if col],
+            "editable": list(rel.editable), "archivable": rel.archive is not None,
+            "row_label": rel.row_label or name, "rows": rows}
 
 
 @router.get("/browse")
 async def families(user: CurrentUser) -> dict[str, Any]:
-    """What the one table component can be pointed at."""
-    return {f: sorted(rels) for f, rels in FAMILIES.items()}
+    """The module tabs, in planning order, with the label each is shown under."""
+    return {"modules": [{"name": n, "label": label} for n, label in MODULE_ORDER if n in MODULES]}
 
 
 @router.post("/browse/{family}/{name}/{row_id}/archive")
@@ -199,8 +214,7 @@ async def archive(family: str, name: str, row_id: str, user: CurrentUser) -> dic
     if not rel.archive:
         raise HTTPException(400, f"{name} cannot be archived")
     table, pk = rel.archive
-    # dark_store has no archived_at; its retirement is the lifecycle column alone.
-    sets = ["archived_at = now()"] if name != "dark_store" else []
+    sets = ["archived_at = now()"]
     if rel.archived_state:
         sets.append(f"{rel.archived_state[0]} = %(state)s")
     clause, args = ", ".join(sets), {"state": rel.archived_state[1] if rel.archived_state else None}
@@ -217,9 +231,9 @@ class MasterRow(BaseModel):
     values: dict[str, Any] = PydField(default_factory=dict)
 
 
-@router.post("/browse/masters/{name}")
+@router.post("/browse/modules/{name}")
 async def create_master(name: str, body: MasterRow, user: CurrentUser) -> dict[str, Any]:
-    rel = _relation("masters", name)
+    rel = _relation("modules", name)
     if not rel.editable:
         raise HTTPException(400, f"{name} is not editable here")
     cols = [c for c in body.values if c in rel.editable]
@@ -238,9 +252,9 @@ async def create_master(name: str, body: MasterRow, user: CurrentUser) -> dict[s
     return {"created": row["id"]}
 
 
-@router.patch("/browse/masters/{name}/{row_id}")
+@router.patch("/browse/modules/{name}/{row_id}")
 async def edit_master(name: str, row_id: str, body: MasterRow, user: CurrentUser) -> dict[str, Any]:
-    rel = _relation("masters", name)
+    rel = _relation("modules", name)
     cols = [c for c in body.values if c in rel.editable]
     if not cols:
         raise HTTPException(400, f"nothing to set; editable columns are {sorted(rel.editable)}")
