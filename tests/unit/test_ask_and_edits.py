@@ -141,3 +141,27 @@ def test_exports_open(local_run, plan_lines, tmp_path):
     facts = overview_facts(plan_lines, factors, 1000, "2026-11-01", 0, [])
     assert "reasoning report" in template_overview(facts)
     assert json.dumps(facts)
+
+
+# ------------------------------------------------------------- chat naming
+
+
+def test_a_chat_is_named_after_its_opening_question() -> None:
+    from api.services.ask_agent import chat_title
+
+    assert chat_title("Plan November for Blinkit Bangalore") == "Plan November for Blinkit Bangalore"
+    # Whitespace and newlines collapse: a pasted question still gives one clean line.
+    assert chat_title("  Plan November\n  for Blinkit  ") == "Plan November for Blinkit"
+    # An empty question still names the chat something.
+    assert chat_title("   ") == "New chat"
+
+
+def test_a_long_question_is_cut_at_a_word() -> None:
+    from api.services.ask_agent import TITLE_MAX, chat_title
+
+    long_q = ("Why did Blinkit Bangalore drop so much in September compared with the three "
+              "months before it and what should I do about November")
+    title = chat_title(long_q)
+    assert len(title) <= TITLE_MAX + 1, title            # +1 for the ellipsis
+    assert title.endswith("…") and "  " not in title
+    assert long_q.startswith(title[:-1].rstrip("…").rstrip(",.;:—-")), title

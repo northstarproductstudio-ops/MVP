@@ -137,16 +137,6 @@ p { margin: 0; }
 .navitem .count { font-size: var(--text-caption); color: var(--text-secondary); }
 .sidenav.collapsed .navitem { justify-content: center; padding: 0; }
 .sidenav.collapsed .navitem .label, .sidenav.collapsed .navitem .count { display: none; }
-.recent-row { display: flex; align-items: center; border-radius: var(--radius-control); }
-.recent-row:hover, .recent-row.active { background: var(--soft); }
-.recent { flex: 1 1 auto; min-width: 0; display: flex; gap: 8px; align-items: baseline; padding: 6px 8px;
-  text-decoration: none; color: var(--text-secondary); }
-.recent .title { flex: 1 1 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.recent .when { flex: none; font-size: var(--text-caption); color: var(--text-secondary); }
-.recent-row:hover .recent, .recent-row.active .recent { color: var(--text); }
-.recent-row .iconbtn { flex: none; opacity: 0; margin-right: 2px; }
-.recent-row:hover .iconbtn, .recent-row:focus-within .iconbtn { opacity: 1; }
-.recent-row:hover .when, .recent-row:focus-within .when { display: none; }
 
 .maincol { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
 .topbar { height: 56px; flex: none; padding: 0 var(--page-margin); background: var(--surface); border-bottom: 1px solid var(--line);
@@ -526,3 +516,20 @@ table.tbl .ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsi
 .dnode.fn.hinted { flex-direction: column; justify-content: center; gap: 0; height: 36px; line-height: 14px; }
 .dhint { font-size: 10px; font-weight: 400; opacity: .8; }
 .dnode.out { background: var(--blk-out); color: var(--blk-out-text); font-weight: 500; }
+
+/* Chat history: the second column inside the Chats module. */
+.chatpanel { width: 248px; flex: none; display: flex; flex-direction: column; gap: 6px; padding: 10px 8px;
+  background: var(--sidebar); border-right: 1px solid var(--line); overflow: hidden; }
+.chatpanel.min { width: 44px; padding: 10px 4px; }
+.chatpanel-head { display: flex; align-items: center; justify-content: space-between; gap: 4px; min-height: 28px; }
+.chatpanel.min .chatpanel-head { flex-direction: column; gap: 6px; }
+.chatpanel-list { display: flex; flex-direction: column; gap: 2px; overflow: auto; min-height: 0; }
+.chatrow { display: flex; align-items: center; gap: 2px; border-radius: var(--radius-control); }
+.chatrow:hover, .chatrow.active { background: var(--soft); }
+.chatrow .iconbtn { opacity: 0; flex: none; }
+.chatrow:hover .iconbtn, .chatrow.active .iconbtn { opacity: 1; }
+.chatrow-open { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px;
+  padding: 6px 8px; color: var(--text); text-decoration: none; }
+.chatrow-open .title { font-size: var(--text-small); line-height: var(--leading-small); font-weight: 500;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chatrow-open .when { font-size: var(--text-caption); color: var(--text-secondary); }

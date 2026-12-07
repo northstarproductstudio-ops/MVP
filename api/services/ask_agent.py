@@ -82,6 +82,22 @@ def event(kind: str, session_id: str, **payload: Any) -> dict[str, Any]:
             "ts": datetime.now(UTC).isoformat(timespec="seconds"), **payload}
 
 
+TITLE_MAX = 80
+
+
+def chat_title(question: str) -> str:
+    """A chat's name, taken from its opening question.
+
+    One line, trimmed, cut at a word boundary. Long enough to tell two plans apart in a
+    list, short enough not to wrap.
+    """
+    text = " ".join(question.split())
+    if len(text) <= TITLE_MAX:
+        return text or "New chat"
+    cut = text[:TITLE_MAX].rsplit(" ", 1)[0]
+    return (cut or text[:TITLE_MAX]).rstrip(",.;:—-") + "…"
+
+
 class AskTurn:
     def __init__(self, pool: Any, store: Any, settings: Any, cfg: Any, company_id: str, user_id: str,
                  session_id: str):
@@ -276,6 +292,15 @@ class AskTurn:
         async with self.tx() as cur:
             await cur.execute("INSERT INTO core.chat_message (company_id, session_id, role, content) "
                               "VALUES (%s,%s,'user',%s)", (self.company_id, self.session_id, question))
+            # The first thing asked names the chat. Only the first: once a chat has a
+            # name from its opening question, later questions leave it alone, and a title
+            # the user typed themselves is never overwritten.
+            await cur.execute(
+                """UPDATE core.chat_session s SET title = %s
+                   WHERE s.id = %s AND coalesce(btrim(s.title), '') IN ('', 'Demand planning', 'New chat')
+                     AND (SELECT count(*) FROM core.chat_message m
+                          WHERE m.session_id = s.id AND m.role = 'user') = 1""",
+                (chat_title(question), self.session_id))
         queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
 
         def emit(ev: dict[str, Any]) -> None:

@@ -5,6 +5,7 @@ import { Copy, LogIn, Trash2 } from "lucide-react";
 import { api, type BrowseFilters, type Json } from "./api";
 import { getToken, signIn, signOut, supabase, usesDevToken } from "./auth";
 import { dateLabel, type Stage } from "./components/common";
+import { ChatList, useChatPanel } from "./components/ChatList";
 import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
 import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
@@ -218,6 +219,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   const creating = useRef(false);
   const [delAsk, setDelAsk] = useState<Json | null>(null);
   const [delErr, setDelErr] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = useChatPanel();
   const [deleting, setDeleting] = useState(false);
 
   const loadSessions = useCallback(() => api.listSessions().then(setSessions), []);
@@ -364,7 +366,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
 
   return (
     <div className="app">
-      <Sidebar active={active} workspace={WORKSPACE} sessions={sessions} currentSid={sid} crosswalkCount={cwCount}
+      <Sidebar active={active} workspace={WORKSPACE} crosswalkCount={cwCount}
         onNav={(n) => {
           if (n === "saved") go("#/data");
           else if (n === "settings") go("#/settings");
@@ -373,9 +375,13 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
           else if (n === "io") go("#/imports");
           else { const s = lastChat(sessions); go(s ? chatHash(s) : "#/"); }
         }}
-        onChat={(id) => go(`#/s/${id}/ask`)} onNewChat={newChat}
-        onDeleteChat={(s) => { setDelErr(null); setDelAsk(s); }} theme={theme} onTheme={toggleTheme}
+        theme={theme} onTheme={toggleTheme}
         onSignOut={usesDevToken ? undefined : () => signOut().then(() => location.reload())} />
+      {route.page === "chat" && (
+        <ChatList sessions={sessions} currentSid={sid} open={panelOpen} onToggle={setPanelOpen}
+          onOpen={(id: string) => go(`#/s/${id}/ask`)} onNew={newChat}
+          onDelete={(c: Json) => { setDelErr(null); setDelAsk(c); }} />
+      )}
       <div className="maincol">
         <TopBar workspace={WORKSPACE} here={here} />
         {stale && (

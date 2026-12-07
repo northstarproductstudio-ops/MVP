@@ -3,21 +3,12 @@ import { useEffect, useState } from "react";
 import {
   CircleHelp, CircleUser, Database, Inbox, LogOut,
   MessageSquare, Moon,
-  PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, Table2, Trash2, Workflow,
+  PanelLeftClose, PanelLeftOpen, Settings, Sun, Table2, Workflow,
 } from "lucide-react";
-import type { Json } from "../api";
 import { IconButton } from "./ui";
 
 export type NavId = "chats" | "saved" | "settings" | "pipeline"
   | "browse" | "io";
-
-// chats share a title, so each row carries when it was started: a time today, else the date
-const started = (iso: string) => {
-  const d = new Date(iso);
-  return d.toDateString() === new Date().toDateString()
-    ? d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })
-    : d.toLocaleDateString("en-IN", { day: "numeric", month: "short" });
-};
 
 export function useTheme(): ["light" | "dark", () => void] {
   const read = () => {
@@ -43,10 +34,9 @@ function NavItem({ icon: I, label, active, count, onClick }: {
   );
 }
 
-export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCount, onNav, onChat, onNewChat, onDeleteChat, theme, onTheme, onSignOut }: {
-  active: NavId; workspace: string; sessions: Json[]; currentSid: string | null; crosswalkCount: number | null;
-  onNav: (n: NavId) => void; onChat: (sid: string) => void; onNewChat: () => void; onDeleteChat: (s: Json) => void;
-  theme: "light" | "dark"; onTheme: () => void; onSignOut?: () => void;
+export function Sidebar({ active, workspace, crosswalkCount, onNav, theme, onTheme, onSignOut }: {
+  active: NavId; workspace: string; crosswalkCount: number | null;
+  onNav: (n: NavId) => void; theme: "light" | "dark"; onTheme: () => void; onSignOut?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(() => window.innerWidth <= 1024);
   return (
@@ -63,24 +53,6 @@ export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCoun
         <NavItem icon={Inbox} label="History" active={active === "io"} onClick={() => onNav("io")} />
         <NavItem icon={Settings} label="Settings" active={active === "settings"} onClick={() => onNav("settings")} />
       </div>
-      {!collapsed && (
-        <div className="stack" style={{ gap: 4, minHeight: 0, overflow: "auto" }}>
-          <span className="row between" style={{ paddingRight: 4 }}>
-            <span className="caption">Recent chats</span>
-            <IconButton icon={Plus} label="New chat" size="sm" onClick={onNewChat} />
-          </span>
-          {sessions.slice(0, 12).map((s) => (
-            <div key={s.id} className={`recent-row ${s.id === currentSid ? "active" : ""}`}>
-              <a href={`#/s/${s.id}/ask`} className="recent" aria-current={s.id === currentSid ? "page" : undefined}
-                onClick={(e) => { e.preventDefault(); onChat(s.id); }}>
-                <span className="title">{s.title || "Untitled chat"}</span><span className="when">{started(s.created_at)}</span>
-              </a>
-              <IconButton icon={Trash2} label={`Delete ${s.title || "Untitled chat"}, started ${started(s.created_at)}`} size="sm"
-                onClick={() => onDeleteChat(s)} />
-            </div>
-          ))}
-        </div>
-      )}
       <div className="foot">
         <NavItem icon={theme === "dark" ? Sun : Moon} label={theme === "dark" ? "Light theme" : "Dark theme"} onClick={onTheme} />
         {onSignOut ? <NavItem icon={LogOut} label="Sign out" onClick={onSignOut} /> : <NavItem icon={CircleUser} label="Account" onClick={() => undefined} />}
