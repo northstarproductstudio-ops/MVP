@@ -289,12 +289,12 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     const stage = route.stage;
     body = (
       <>
-        {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/data/mapping")}
+        {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/data/skus")}
           onImport={() => go("#/data")} onSavedData={() => go("#/data")} onRefresh={refresh} focusField={route.field}
           onSaved={async () => { await refresh(); loadCw(); go(`#/s/${sid}/ask`); }} />}
         {stage === "ask" && <AskScreen session={session} crosswalkCount={cwCount} pendingQuestion={pending} draft={draft}
           onConsumed={() => { setPending(null); setDraft(null); }} onOpenReport={(rid) => go(`#/s/${sid}/report/${rid}`)}
-          onGoImport={() => go("#/data")} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/data/mapping")} onTitle={loadSessions} />}
+          onGoImport={() => go("#/data")} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/data/skus")} onTitle={loadSessions} />}
       </>
     );
   }
