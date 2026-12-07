@@ -63,8 +63,14 @@ export function UploadDrop({ onImported, onProcessed }: {
         const files: Json[] = r.files ?? [];
         setDone(files);
         onImported();
-        const ids = files.filter((f) => f.status === "uploaded" && f.import_id).map((f) => f.import_id as string);
-        if (ids.length && onProcessed) void watch(ids);
+        if (!onProcessed) return;
+        // A file whose bytes are already in the workspace is handed back as a duplicate:
+        // no second import, nothing to wait for. It is still imported, and its fields
+        // still need mapping, so re-adding it goes to the mapping page like any other.
+        const fresh = files.filter((f) => f.status === "uploaded" && f.import_id).map((f) => f.import_id as string);
+        const known = files.some((f) => ["uploaded", "duplicate"].includes(f.status) && f.import_id);
+        if (fresh.length) void watch(fresh);
+        else if (known) onProcessed();
       })
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
