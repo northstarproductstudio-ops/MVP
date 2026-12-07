@@ -351,7 +351,7 @@ table.tbl .ellipsis { max-width: 220px; overflow: hidden; text-overflow: ellipsi
 @media (max-width: 1024px) { .filecard .chipcol { width: auto; } .filecard .actcol { width: auto; } }
 
 /* ask */
-.ask { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; align-items: center; }
+.ask { min-height: 100%; display: flex; flex-direction: column; align-items: center; }
 .ask .log { width: 760px; max-width: 100%; flex: 1 1 auto; padding: 24px 0; display: flex; flex-direction: column; gap: 16px; }
 .ask .dock { width: 760px; max-width: 100%; padding: 0 0 20px; position: sticky; bottom: 0; background: linear-gradient(transparent, var(--canvas) 24px); padding-top: 16px; }
 .ububble { align-self: flex-end; max-width: 520px; padding: 10px 14px; background: var(--soft); border-radius: var(--radius-card);
