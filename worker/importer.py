@@ -18,7 +18,7 @@ from core.domain.adapters import REGISTRY
 from core.domain.import_agent import make_import_agent
 from core.domain.importing import mapping_from_rows, materialize, parse_file
 from core.domain.tables import TABLE_COLUMNS
-from core.ids import fact_id
+from core.ids import extra_id, fact_id
 from core.llm import LLMClient
 from core.logging import get_logger
 from core.plan_config import PlanConfig
@@ -204,7 +204,7 @@ def write_materialized(conn: psycopg.Connection, company_id: str, import_id: str
             ecols = ["row_no", "variable", "value_text", "value_num", "value_date"]
             edata = rows_for(res.extra, ecols, set())
             _copy_rows(conn, "core.extra_value", ["id", "company_id", "import_id", "ingested_at"] + ecols,
-                       [(fact_id(import_id, "extra_value", int(r[0])), company_id, import_id, ingested_at, *r)
+                       [(extra_id(import_id, int(r[0]), str(r[1])), company_id, import_id, ingested_at, *r)
                         for r in edata])
             written += len(edata)
     return written
