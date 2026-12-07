@@ -67,8 +67,12 @@ class LLMClient:
     data_collection: str = field(default_factory=data_collection_policy)
     _http: httpx.Client | None = None
 
+    @property
+    def is_openrouter(self) -> bool:
+        return "openrouter.ai" in self.base_url
+
     def __post_init__(self) -> None:
-        if self.data_collection == "allow":
+        if self.is_openrouter and self.data_collection == "allow":
             log.warning("LLM_DATA_COLLECTION=allow: prompts may be stored by the provider; use test data only")
 
     def _client(self) -> httpx.Client:
@@ -101,9 +105,13 @@ class LLMClient:
             "model": self.model,
             "messages": messages,
             "temperature": temperature,
-            "provider": {"data_collection": self.data_collection},
-            "usage": {"include": True},
         }
+        # "provider" and "usage" are OpenRouter's own extensions. Another OpenAI-compatible
+        # endpoint rejects the whole request over them -- Gemini answers 400 "Unknown name
+        # provider: Cannot find field" -- so they go only to the gateway that defines them.
+        if self.is_openrouter:
+            body["provider"] = {"data_collection": self.data_collection}
+            body["usage"] = {"include": True}
         if max_tokens:
             body["max_tokens"] = max_tokens
         if json_schema is not None:
