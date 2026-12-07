@@ -92,10 +92,6 @@ export const api = {
     req(`/browse/masters/${name}`, { method: "POST", body: JSON.stringify({ values }) }),
   editMaster: (name: string, id: string, values: Json) =>
     req(`/browse/masters/${name}/${id}`, { method: "PATCH", body: JSON.stringify({ values }) }),
-  reviewCounts: () => req("/review"),
-  reviewQueue: (queue: string, f: BrowseFilters = {}) => req(`/review/${queue}${qs(f)}`),
-  resolveReview: (queue: string, rows: Json[]) =>
-    req(`/review/${queue}/resolve`, { method: "POST", body: JSON.stringify(rows) }),
   readiness: () => req("/readiness"),
   // Phase 4: exports are artifacts with a checksum. Generating and delivering are
   // separate calls because they are separate decisions.

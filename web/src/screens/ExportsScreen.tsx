@@ -25,7 +25,9 @@ const chip = (s: string) => {
   return <StateChip tone={tone}>{label}</StateChip>;
 };
 
-export function ExportsScreen({ id, onOpen }: { id?: string; onOpen: (exportId: string | null) => void }) {
+export function ExportsScreen({ id, onOpen, tabs }: {
+  id?: string; onOpen: (exportId: string | null) => void; tabs?: ReactNode;
+}) {
   const [rows, setRows] = useState<Json[] | null>(null);
   const [detail, setDetail] = useState<Json | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -57,6 +59,7 @@ export function ExportsScreen({ id, onOpen }: { id?: string; onOpen: (exportId: 
     return (
       <main className="content">
         <div className="inner">
+          {tabs}
           <div className="pagehead">
             <div className="stack">
               <Button size="sm" icon={ArrowLeft} onClick={() => onOpen(null)}>All exports</Button>
@@ -112,6 +115,7 @@ export function ExportsScreen({ id, onOpen }: { id?: string; onOpen: (exportId: 
   return (
     <main className="content">
       <div className="inner">
+        {tabs}
         <div className="pagehead">
           <div className="stack">
             <h1>Exports</h1>

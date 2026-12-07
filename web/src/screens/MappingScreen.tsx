@@ -249,7 +249,7 @@ export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSave
               </aside>
             )}
           </div>
-          <Banner tone="info">Platform item IDs that don't match a SKU code are reviewed in the <button type="button" className="linkbtn" onClick={onCrosswalk}>Crosswalk</button> after saving. <ArrowLeftRight size={12} aria-hidden="true" /></Banner>
+          <Banner tone="info">Platform item IDs that don't match a SKU code are reviewed in <button type="button" className="linkbtn" onClick={onCrosswalk}>Data mapping</button> after saving. <ArrowLeftRight size={12} aria-hidden="true" /></Banner>
           <datalist id="vars">{variables.map((v) => <option key={v.name} value={v.name}>{v.category}</option>)}</datalist>
           <datalist id="cats">{categories.map((c) => <option key={c} value={c} />)}</datalist>
         </div>

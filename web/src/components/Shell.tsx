@@ -1,7 +1,7 @@
 // Global shell: 232/64 left nav, 56 top bar with breadcrumb, 48 step rail on Import, Map, Plan.
 import { useEffect, useState } from "react";
 import {
-  ArrowLeftRight, CircleHelp, CircleUser, Database, FileOutput, Inbox, Link2, ListChecks, LogOut,
+  ArrowLeftRight, CircleHelp, CircleUser, Database, Inbox, LogOut,
   MessageSquare, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, Table2, Trash2, Workflow,
 } from "lucide-react";
@@ -9,7 +9,7 @@ import type { Json } from "../api";
 import { IconButton } from "./ui";
 
 export type NavId = "chats" | "saved" | "crosswalk" | "settings" | "pipeline"
-  | "browse" | "links" | "masters" | "imports" | "review" | "exports";
+  | "browse" | "masters" | "io";
 
 // chats share a title, so each row carries when it was started: a time today, else the date
 const started = (iso: string) => {
@@ -43,9 +43,8 @@ function NavItem({ icon: I, label, active, count, onClick }: {
   );
 }
 
-export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCount, reviewCount, onNav, onChat, onNewChat, onDeleteChat, theme, onTheme, onSignOut }: {
+export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCount, onNav, onChat, onNewChat, onDeleteChat, theme, onTheme, onSignOut }: {
   active: NavId; workspace: string; sessions: Json[]; currentSid: string | null; crosswalkCount: number | null;
-  reviewCount?: number | null;
   onNav: (n: NavId) => void; onChat: (sid: string) => void; onNewChat: () => void; onDeleteChat: (s: Json) => void;
   theme: "light" | "dark"; onTheme: () => void; onSignOut?: () => void;
 }) {
@@ -61,12 +60,9 @@ export function Sidebar({ active, workspace, sessions, currentSid, crosswalkCoun
         <NavItem icon={MessageSquare} label="Chats" active={active === "chats"} onClick={() => onNav("chats")} />
         <NavItem icon={Workflow} label="Pipeline" active={active === "pipeline"} onClick={() => onNav("pipeline")} />
         <NavItem icon={Table2} label="Tables" active={active === "browse"} onClick={() => onNav("browse")} />
-        <NavItem icon={Link2} label="Links" active={active === "links"} onClick={() => onNav("links")} />
         <NavItem icon={Database} label="Masters" active={active === "masters"} onClick={() => onNav("masters")} />
-        <NavItem icon={Inbox} label="Imports" active={active === "imports"} onClick={() => onNav("imports")} />
-        <NavItem icon={ListChecks} label="Review" active={active === "review"} count={reviewCount} onClick={() => onNav("review")} />
-        <NavItem icon={FileOutput} label="Exports" active={active === "exports"} onClick={() => onNav("exports")} />
-        <NavItem icon={ArrowLeftRight} label="Crosswalk" active={active === "crosswalk"} count={crosswalkCount} onClick={() => onNav("crosswalk")} />
+        <NavItem icon={Inbox} label="Import/Export" active={active === "io"} onClick={() => onNav("io")} />
+        <NavItem icon={ArrowLeftRight} label="Data mapping" active={active === "crosswalk"} count={crosswalkCount} onClick={() => onNav("crosswalk")} />
         <NavItem icon={Settings} label="Settings" active={active === "settings"} onClick={() => onNav("settings")} />
       </div>
       {!collapsed && (

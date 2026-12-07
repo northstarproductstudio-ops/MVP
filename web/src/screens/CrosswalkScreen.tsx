@@ -72,7 +72,7 @@ export function CrosswalkScreen({ onChanged }: { onChanged: () => void }) {
     <main className="content">
       <div className="inner" style={{ gap: 14 }}>
         <div className="pagehead">
-          <div className="stack"><h1>Crosswalk · {fmt(needs)} to review</h1><p className="muted">Match each platform item ID to one of your SKU codes. Confirmed matches are used in every plan from now on.</p></div>
+          <div className="stack"><h1>Data mapping · {fmt(needs)} to review</h1><p className="muted">Match each platform item ID to one of your SKU codes. Confirmed matches are used in every plan from now on.</p></div>
           <span className="row">
             <Button size="sm" icon={Download} onClick={() => download("/crosswalk/draft.xlsx", "sku-crosswalk-draft.xlsx")}>Download template</Button>
             <label className="btn sm"><Upload size={16} aria-hidden="true" />Upload filled template

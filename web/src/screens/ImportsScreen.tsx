@@ -1,14 +1,15 @@
 // Phase 3: the import event log. One row per attempt at importing a file; the detail says
 // which template matched, which mapping was applied, how many rows were written and how
-// many were rejected — and the rejected ones are in Review, not gone.
+// many were rejected. A rejected row was quarantined with the step that failed, not
+// dropped; it stays in raw.quarantine_row until the link it needs exists.
 import { useEffect, useState, type ReactNode } from "react";
 import { ArrowLeft } from "lucide-react";
 import { api, type Json } from "../api";
 import { bytes, dateLabel, DATASET_STATUS, fmt } from "../components/common";
 import { Button, Empty, ErrorBlank, Loading, SearchField, StateChip } from "../components/ui";
 
-export function ImportsScreen({ id, sessions, onOpen, onReview }: {
-  id?: string; sessions: Json[]; onOpen: (importId: string | null) => void; onReview: () => void;
+export function ImportsScreen({ id, sessions, onOpen, tabs }: {
+  id?: string; sessions: Json[]; onOpen: (importId: string | null) => void; tabs?: ReactNode;
 }) {
   const [rows, setRows] = useState<Json[] | null>(null);
   const [detail, setDetail] = useState<Json | null>(null);
@@ -33,6 +34,7 @@ export function ImportsScreen({ id, sessions, onOpen, onReview }: {
     return (
       <main className="content">
         <div className="inner">
+          {tabs}
           <div className="pagehead">
             <div className="stack">
               <Button size="sm" icon={ArrowLeft} onClick={() => onOpen(null)}>All imports</Button>
@@ -56,9 +58,7 @@ export function ImportsScreen({ id, sessions, onOpen, onReview }: {
                       <Row label="Rows written" value={fmt(detail.rows_written)} />
                       <Row label="Rows rejected" value={
                         detail.rows_rejected
-                          ? <button type="button" className="linkbtn" onClick={onReview}>
-                              {fmt(detail.rows_rejected)} — in Review
-                            </button>
+                          ? <>{fmt(detail.rows_rejected)} <span className="muted">— quarantined, not dropped</span></>
                           : <span className="muted">0</span>} />
                       <Row label="Arrived" value={dateLabel(detail.created_at)} />
                       {detail.error ? <Row label="Error" value={detail.error} /> : null}
@@ -67,7 +67,8 @@ export function ImportsScreen({ id, sessions, onOpen, onReview }: {
                 </div>
                 <div className="card-foot line">
                   <span className="muted">
-                    Rejected rows were quarantined with the step that failed, never dropped.
+                    Rejected rows were quarantined with the step that failed, never dropped. They are
+                    replayed as soon as the link they need exists.
                   </span>
                 </div>
               </section>
@@ -84,6 +85,7 @@ export function ImportsScreen({ id, sessions, onOpen, onReview }: {
   return (
     <main className="content">
       <div className="inner">
+        {tabs}
         <div className="pagehead">
           <div className="stack">
             <h1>Imports</h1>

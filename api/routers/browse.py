@@ -1,4 +1,4 @@
-"""Phase 3: one table endpoint over data, links and masters, plus the review queues.
+"""Phase 3: one table endpoint over data and masters, plus the review queues.
 
 Every screen in the brief is the same screen with a different relation behind it, so this
 is one handler per family rather than one per table. What varies — the relation, the
@@ -84,71 +84,6 @@ DATA: dict[str, Relation] = {
         sku_column="pr.sku_code", order_by="x.market_date DESC, x.id"),
 }
 
-LINKS: dict[str, Relation] = {
-    "listing": Relation(
-        sql="""FROM core.listing x
-               JOIN core.channel ch ON ch.channel_id = x.channel_id
-               LEFT JOIN core.product pr ON pr.product_id = x.product_id""",
-        columns=("x.listing_id::text AS id", "ch.channel_code", "pr.sku_code", "x.platform_item_id", "x.platform_name",
-                 "x.status", "x.match_method", "x.score", "x.channel_mrp", "x.currency",
-                 "x.units_per_case_override", "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", sku_column="pr.sku_code",
-        order_by="ch.channel_code, x.platform_item_id", archive=("listing", "listing_id")),
-    "coverage": Relation(
-        sql="""FROM core.coverage x JOIN core.channel ch ON ch.channel_id = x.channel_id
-               JOIN core.city ct ON ct.city_id = x.city_id""",
-        columns=("x.coverage_id::text AS id", "ch.channel_code", "ct.name AS city", "x.po_cadence", "x.lead_time_days",
-                 "x.live_from", "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", city_column="ct.city_code",
-        order_by="ch.channel_code, ct.name", archive=("coverage", "coverage_id")),
-    "assortment_exception": Relation(
-        sql="""FROM core.assortment_exception x JOIN core.channel ch ON ch.channel_id = x.channel_id
-               JOIN core.city ct ON ct.city_id = x.city_id JOIN core.product pr ON pr.product_id = x.product_id""",
-        columns=("x.assortment_exception_id::text AS id", "pr.sku_code", "ch.channel_code", "ct.name AS city",
-                 "x.reason", "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", city_column="ct.city_code", sku_column="pr.sku_code",
-        order_by="pr.sku_code", archive=("assortment_exception", "assortment_exception_id")),
-    "dc_service_area": Relation(
-        sql="""FROM core.dc_service_area x JOIN core.facility fa ON fa.facility_id = x.facility_id
-               JOIN core.city ct ON ct.city_id = x.city_id""",
-        columns=("x.dc_service_area_id::text AS id", "fa.name AS facility", "ct.name AS city",
-                 "x.valid_from", "x.valid_to"),
-        city_column="ct.city_code", order_by="fa.name, ct.name",
-        archive=("dc_service_area", "dc_service_area_id")),
-    "supply_route": Relation(
-        sql="""FROM core.supply_route x JOIN core.facility f1 ON f1.facility_id = x.from_facility_id
-               JOIN core.facility f2 ON f2.facility_id = x.to_facility_id""",
-        columns=("x.supply_route_id::text AS id", "f1.name AS from_facility", "f2.name AS to_facility",
-                 "x.lead_time_days", "x.moq_cases", "x.transport_mode", "x.valid_from", "x.valid_to"),
-        order_by="f1.name, f2.name", archive=("supply_route", "supply_route_id")),
-    "customer_rule": Relation(
-        sql="""FROM core.customer_rule x LEFT JOIN core.channel ch ON ch.channel_id = x.channel_id
-               LEFT JOIN core.city ct ON ct.city_id = x.city_id""",
-        columns=("x.id::text AS id", "x.precedence", "x.match_type", "x.pattern", "ch.channel_code", "ct.name AS city",
-                 "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", city_column="ct.city_code",
-        order_by="x.precedence", archive=("customer_rule", "id")),
-    "city_alias": Relation(
-        sql="FROM core.city_alias x JOIN core.city ct ON ct.city_id = x.city_id",
-        columns=("x.city_alias_id::text AS id", "x.raw_value", "ct.name AS city", "x.source",
-                 "x.valid_from", "x.valid_to"),
-        city_column="ct.city_code", order_by="x.raw_value", archive=("city_alias", "city_alias_id")),
-    "dark_store_alias": Relation(
-        sql="""FROM core.dark_store_alias x JOIN core.channel ch ON ch.channel_id = x.channel_id
-               LEFT JOIN core.dark_store ds ON ds.dark_store_id = x.dark_store_id""",
-        columns=("x.dark_store_alias_id::text AS id", "x.raw_value", "ch.channel_code", "ds.raw_name AS dark_store",
-                 "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", order_by="x.raw_value",
-        archive=("dark_store_alias", "dark_store_alias_id")),
-    "pack_config": Relation(
-        sql="""FROM core.pack_config x JOIN core.product pr ON pr.product_id = x.product_id
-               JOIN core.channel ch ON ch.channel_id = x.channel_id""",
-        columns=("x.pack_config_id::text AS id", "pr.sku_code", "ch.channel_code", "x.units_per_case",
-                 "x.rounding_rule", "x.valid_from", "x.valid_to"),
-        channel_column="ch.channel_code", sku_column="pr.sku_code",
-        order_by="pr.sku_code", archive=("pack_config", "pack_config_id")),
-}
-
 MASTERS: dict[str, Relation] = {
     "product": Relation(
         sql="FROM core.product x",
@@ -187,7 +122,7 @@ MASTERS: dict[str, Relation] = {
         editable=("lifecycle",)),
 }
 
-FAMILIES: dict[str, dict[str, Relation]] = {"data": DATA, "links": LINKS, "masters": MASTERS}
+FAMILIES: dict[str, dict[str, Relation]] = {"data": DATA, "masters": MASTERS}
 
 
 async def _count(cur: Any, sql: str, args: dict[str, Any] | None = None) -> int:
@@ -238,14 +173,11 @@ def _where(rel: Relation, channel: str | None, city: str | None, period: str | N
 async def browse(family: str, name: str, user: CurrentUser, channel: str | None = None, city: str | None = None,
                  period: str | None = None, sku: str | None = None, q: str | None = None,
                  include_archived: bool = False, limit: int = PAGE, offset: int = 0) -> dict[str, Any]:
-    """One table, filtered. Same shape for data, links and masters so one component reads it."""
+    """One table, filtered. Same shape for data and masters so one component reads it."""
     rel = _relation(family, name)
     where, args = _where(rel, channel, city, period, sku, q)
-    if not include_archived:
-        if family == "masters":
-            where += " AND x.lifecycle <> 'closed'" if name == "dark_store" else " AND x.archived_at IS NULL"
-        elif family == "links":
-            where += " AND x.valid_to IS NULL"
+    if not include_archived and family == "masters":
+        where += " AND x.lifecycle <> 'closed'" if name == "dark_store" else " AND x.archived_at IS NULL"
     cols = ", ".join(rel.columns)
     async with tenant_transaction(pool(), user.company_id) as cur:
         total = await _count(cur, f"SELECT count(*) AS n {rel.sql} WHERE {where}", args)  # noqa: S608
@@ -268,21 +200,18 @@ async def families(user: CurrentUser) -> dict[str, Any]:
 async def archive(family: str, name: str, row_id: str, user: CurrentUser) -> dict[str, Any]:
     """Archive, never delete (invariant 2).
 
-    A master gets archived_at; a link gets its validity window closed today. Either way
-    the row stays and its history stays readable.
+    The row gets archived_at (or, for a dark store, its lifecycle) set. It stays, and so
+    does its history.
     """
     rel = _relation(family, name)
     if not rel.archive:
         raise HTTPException(400, f"{name} cannot be archived")
     table, pk = rel.archive
-    if family == "masters":
-        # dark_store has no archived_at; its retirement is the lifecycle column alone.
-        sets = ["archived_at = now()"] if name != "dark_store" else []
-        if rel.archived_state:
-            sets.append(f"{rel.archived_state[0]} = %(state)s")
-        clause, args = ", ".join(sets), {"state": rel.archived_state[1] if rel.archived_state else None}
-    else:
-        clause, args = "valid_to = CURRENT_DATE", {}
+    # dark_store has no archived_at; its retirement is the lifecycle column alone.
+    sets = ["archived_at = now()"] if name != "dark_store" else []
+    if rel.archived_state:
+        sets.append(f"{rel.archived_state[0]} = %(state)s")
+    clause, args = ", ".join(sets), {"state": rel.archived_state[1] if rel.archived_state else None}
     async with tenant_transaction(pool(), user.company_id) as cur:
         await cur.execute(f"UPDATE core.{table} SET {clause} WHERE {pk} = %(row_id)s "  # noqa: S608
                           f"RETURNING {pk}::text AS id", {**args, "row_id": row_id})

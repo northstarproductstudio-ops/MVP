@@ -13,7 +13,7 @@ from pathlib import Path
 
 import pytest
 
-from api.routers.browse import DATA, FAMILIES, LINKS, MASTERS, QUEUES, Relation, column_name
+from api.routers.browse import DATA, FAMILIES, MASTERS, QUEUES, Relation, column_name
 
 ROOT = Path(__file__).resolve().parents[2]
 MIGRATIONS = ROOT / "migrations"
@@ -57,13 +57,6 @@ def test_the_shared_filters_reach_every_data_module() -> None:
 def test_every_data_row_links_to_its_import() -> None:
     for name, rel in DATA.items():
         assert any(column_name(c) == "import_id" for c in rel.columns), f"{name} rows cannot link to their import event"
-
-
-def test_links_show_their_validity_window() -> None:
-    for name, rel in LINKS.items():
-        cols = {column_name(c) for c in rel.columns}
-        assert {"valid_from", "valid_to"} <= cols, f"{name} hides its validity window"
-        assert rel.archive, f"{name} has no archive action"
 
 
 def test_masters_archive_and_never_delete() -> None:

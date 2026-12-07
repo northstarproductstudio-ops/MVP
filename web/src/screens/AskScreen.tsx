@@ -171,7 +171,7 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
             <Banner tone="info">
               <span className="row between wrap" style={{ width: "100%" }}>
                 <span>{crosswalkCount} platform items need a SKU match. Lines without one are left out of the plan.</span>
-                <Button size="sm" onClick={onGoCrosswalk}>Open Crosswalk</Button>
+                <Button size="sm" onClick={onGoCrosswalk}>Open data mapping</Button>
               </span>
             </Banner>
           )}
@@ -309,7 +309,7 @@ function RunCard({ runId, platforms, done, failed, onCard, onFailed, onRetry, on
           <span>{st === "stopped" ? `Stopped${stopStage ? ` at ${stopStage}` : ""}. Nothing was saved as a plan.` : `The run stopped${stopStage ? ` at ${stopStage}` : ""}. Your files and mapping are saved.`}{failed?.message && !/^cancelled$/i.test(failed.message) ? ` ${failed.message}` : ""}</span>
           <span className="row end">
             {st === "failed" && <Button size="sm" icon={Copy} onClick={() => navigator.clipboard?.writeText(JSON.stringify(failed))}>Copy error details</Button>}
-            {/crosswalk/i.test(failed?.message ?? "") && <Button size="sm" icon={ArrowLeftRight} onClick={onCrosswalk}>Open Crosswalk</Button>}
+            {/crosswalk/i.test(failed?.message ?? "") && <Button size="sm" icon={ArrowLeftRight} onClick={onCrosswalk}>Open data mapping</Button>}
             <Button size="sm" variant="primary" icon={RotateCcw} onClick={onRetry}>Retry run</Button>
           </span>
         </div>

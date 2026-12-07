@@ -1,4 +1,4 @@
-// Phase 3: one table over data, links and masters. The family and relation decide what is
+// Phase 3: one table over data and masters. The family and relation decide what is
 // fetched; everything else — filters, paging, archive, edit — behaves identically, because
 // the server returns the same shape for all three.
 //
@@ -33,7 +33,7 @@ function Cell({ column, value, onImport }: { column: string; value: unknown; onI
 }
 
 export function BrowseScreen({ family, name, options, filters, onFilters, onRelation, onImport }: {
-  family: "data" | "links" | "masters";
+  family: "data" | "masters";
   name: string;
   options: string[];
   filters: BrowseFilters;
@@ -73,7 +73,6 @@ export function BrowseScreen({ family, name, options, filters, onFilters, onRela
             <h1>{title(family)}</h1>
             <p className="muted">
               {family === "data" ? "Rows as they were imported. Every row links to the import event that wrote it."
-                : family === "links" ? "Effective-dated links. Archiving closes the validity window; nothing is deleted."
                 : "Masters. Create and edit here; archive instead of deleting."}
             </p>
           </div>

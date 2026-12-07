@@ -512,7 +512,7 @@ def test_one_table_endpoint_serves_data_links_and_masters(db, monkeypatch):
     assert out["rows"][0]["channel_code"] == "blinkit" and out["rows"][0]["city"] == "Bangalore"
 
     # The same shape comes back for every family, which is what lets one component read it.
-    for family, name in (("links", "listing"), ("masters", "product"), ("masters", "channel")):
+    for family, name in (("masters", "product"), ("masters", "channel"), ("masters", "city")):
         o = call(browse.browse, family, name, company=cid)
         assert set(o) >= {"total", "columns", "rows", "editable", "archivable"}, (family, name)
         assert o["total"] >= 1, (family, name)
@@ -538,7 +538,7 @@ def test_an_unknown_relation_is_a_404_not_a_query(db, monkeypatch):
     with psycopg.connect(db, autocommit=True) as su:
         cid, _ = _company(su)
     browse, call = _api(db, monkeypatch)
-    for family, name in (("data", "sellin_line; DROP TABLE core.company"), ("links", "nope"), ("nope", "product")):
+    for family, name in (("data", "sellin_line; DROP TABLE core.company"), ("masters", "nope"), ("nope", "product")):
         with pytest.raises(HTTPException) as e:
             call(browse.browse, family, name, company=cid)
         assert e.value.status_code == 404
@@ -546,24 +546,19 @@ def test_an_unknown_relation_is_a_404_not_a_query(db, monkeypatch):
         assert su.execute("SELECT count(*) FROM core.company").fetchone()[0] >= 1
 
 
-def test_archiving_closes_a_window_and_deletes_nothing(db, monkeypatch):
+def test_archiving_a_master_retires_it_and_deletes_nothing(db, monkeypatch):
     with psycopg.connect(db, autocommit=True) as su:
         cid, _ = _stock_a_company(su)
         su.row_factory = dict_row
-        lid = su.execute("SELECT listing_id FROM core.listing WHERE company_id=%s", (cid,)).fetchone()["listing_id"]
         pid = su.execute("SELECT product_id FROM core.product WHERE company_id=%s", (cid,)).fetchone()["product_id"]
     browse, call = _api(db, monkeypatch)
 
-    call(browse.archive, "links", "listing", str(lid), company=cid)
     call(browse.archive, "masters", "product", str(pid), company=cid)
     with psycopg.connect(db, row_factory=dict_row) as su:
-        row = su.execute("SELECT valid_to FROM core.listing WHERE listing_id=%s", (lid,)).fetchone()
-        assert row is not None and row["valid_to"] is not None, "archive must close the window, not delete"
         prod = su.execute("SELECT archived_at, status FROM core.product WHERE product_id=%s", (pid,)).fetchone()
-        assert prod is not None and prod["archived_at"] is not None and prod["status"] == "discontinued"
+        assert prod is not None, "archive must retire the row, not delete it"
+        assert prod["archived_at"] is not None and prod["status"] == "discontinued"
     # Archived rows leave the default view but are still reachable.
-    assert call(browse.browse, "links", "listing", company=cid)["total"] == 0
-    assert call(browse.browse, "links", "listing", company=cid, include_archived=True)["total"] == 1
     assert call(browse.browse, "masters", "product", company=cid)["total"] == 0
     assert call(browse.browse, "masters", "product", company=cid, include_archived=True)["total"] == 1
 
