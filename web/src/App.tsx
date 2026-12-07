@@ -255,8 +255,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     );
     body = route.tab === "import"
       ? <SavedDataScreen sessions={sessions} tabs={tabs} onRefresh={loadSessions}
-          onProcessed={() => go("#/data/mapping")}
-          onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />
+          onProcessed={() => go("#/data/mapping")} onMapping={() => go("#/data/mapping")} />
       : route.tab === "mapping"
       ? <VariableMapping tabs={tabs} onRefresh={loadSessions}
           onContinue={async (id) => { await loadSessions(); go(`#/s/${id}/ask`); }} />

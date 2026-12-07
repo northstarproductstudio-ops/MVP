@@ -1,113 +1,99 @@
-// S-05: datasets kept across chats. Each chat's imported files form one dataset.
+// S-05: every file in the workspace, newest first.
+//
+// This listed datasets grouped by the chat they were imported into, which meant a file
+// uploaded from this very page -- an import has no chat -- appeared nowhere on it. You
+// could add eight files, watch them read, and still see only old chats. It reads the
+// company's imports now, the same list the mapping screen and the history read.
 import { useEffect, useState, type ReactNode } from "react";
-import { MessageSquare } from "lucide-react";
 import { api, type Json } from "../api";
-import { DATASET_STATUS, dateLabel, fmt, monthLabel, PLATFORMS_OF } from "../components/common";
-import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
+import { DATASET_STATUS, dateLabel, fmt } from "../components/common";
+import { Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
 import { UploadDrop } from "./UploadDrop";
 
-export function SavedDataScreen({ sessions, onPlan, onRefresh, onProcessed, tabs }: {
-  sessions: Json[]; onPlan: (sid: string) => void; onRefresh: () => void;
-  onProcessed?: () => void; tabs?: ReactNode;
+const MAPPABLE = ["parsed", "mapped", "ready"];
+
+export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, tabs }: {
+  sessions: Json[];
+  onRefresh: () => void;
+  onProcessed?: () => void;
+  onMapping: () => void;
+  tabs?: ReactNode;
 }) {
-  const [detail, setDetail] = useState<Json[] | null>(null);
+  const [rows, setRows] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sel, setSel] = useState<string | null>(null);
   const [q, setQ] = useState("");
-  const query = q.toLowerCase();
 
   const load = () => {
     setError(null);
-    Promise.all(sessions.map((s) => api.session(s.id)))
-      .then((all) => setDetail(all.filter((s) => (s.datasets ?? []).length)))
-      .catch((e) => setError(e.message));
+    api.listImports().then(setRows).catch((e) => setError(e.message));
   };
-  useEffect(load, [sessions.map((s) => s.id).join()]); // eslint-disable-line
+  useEffect(load, []); // eslint-disable-line
 
-  const rows = (detail ?? []).filter((s) => !query || `${s.title} ${(s.datasets ?? []).map((d: Json) => d.file_name).join(" ")}`.toLowerCase().includes(query));
-  const cur = rows.find((s) => s.id === sel) ?? rows[0];
+  // Files imported into a chat keep its name; everything else came in through this page.
+  const titleOf = (sid: string | null) =>
+    (sid && sessions.find((s) => s.id === sid)?.title) || (sid ? "Untitled chat" : "Workspace");
+
+  const query = q.toLowerCase();
+  const list = (rows ?? []).filter((r) =>
+    !query || `${r.file_name} ${r.file_type ?? ""} ${r.status} ${titleOf(r.session_id)}`.toLowerCase().includes(query));
 
   return (
     <main className="content">
       <div className="inner">
         {tabs}
         <div className="pagehead">
-          <div className="stack"><h1>Import data</h1><p className="muted">Datasets kept across chats. Reuse one in a new plan without importing again.</p></div>
-          <SearchField value={q} onChange={setQ} placeholder="Filter datasets" width={220} />
+          <div className="stack">
+            <h1>Import data</h1>
+            <p className="muted">Every file in this workspace. Imported once, available in every chat.</p>
+          </div>
+          <SearchField value={q} onChange={setQ} placeholder="Filter files" width={220} />
         </div>
 
         <UploadDrop onImported={() => { load(); onRefresh(); }} onProcessed={onProcessed} />
 
         <section className="card">
-          {error ? <ErrorBlank text={`The datasets didn’t load. Nothing was changed. ${error}`} onAction={load} />
-            : !detail ? <Loading text="Loading datasets." />
-            : !detail.length ? <Empty text="Nothing imported yet. Use the box above to add files." />
-            : !rows.length ? <NoResults count={`0 of ${detail.length} datasets`} text="No datasets match these filters." action="Clear filters" onAction={() => setQ("")} />
+          {error ? <ErrorBlank text={`The files didn’t load. Nothing was changed. ${error}`} onAction={load} />
+            : !rows ? <Loading text="Loading the files in this workspace." />
+            : !rows.length ? <Empty text="Nothing imported yet. Use the box above to add files." />
+            : !list.length ? <NoResults count={`0 of ${rows.length} files`} text="No files match these filters." action="Clear filters" onAction={() => setQ("")} />
             : (
               <>
                 <div className="tblwrap">
                   <table className="tbl">
-                    <thead><tr><th>Dataset</th><th>Platforms</th><th className="num">Files</th><th>Months planned</th><th className="num">Rows</th><th>Used in</th><th>Updated</th></tr></thead>
+                    <thead><tr><th>File</th><th className="ctr">Status</th><th>Type</th><th className="num">Rows</th>
+                      <th>Imported into</th><th>Imported</th><th>Actions</th></tr></thead>
                     <tbody>
-                      {rows.map((s) => {
-                        const ds: Json[] = s.datasets;
-                        const runs: Json[] = (s.runs ?? []).filter((r: Json) => r.status === "succeeded");
-                        const months = runs.map((r) => r.target_month).sort();
-                        const on = cur?.id === s.id;
+                      {list.map((d) => {
+                        const [label, tone] = DATASET_STATUS[d.status] ?? [d.status, "neutral"];
                         return (
-                          <tr key={s.id} className={`clickable ${on ? "sel" : ""}`} onClick={() => setSel(s.id)} aria-selected={on}>
-                            <td className="strong"><span className="row"><span className="selmark" style={{ height: 20, background: on ? undefined : "transparent" }} aria-hidden="true" />
-                              <button type="button" className="linkbtn" style={{ textDecoration: "none", fontWeight: 500 }} onClick={() => setSel(s.id)}>{s.title || "Untitled chat"}</button></span></td>
-                            <td>{PLATFORMS_OF(ds).join(" · ") || "—"}</td>
-                            <td className="num">{ds.length}</td>
-                            <td>{months.length ? months.length > 1 ? `${monthLabel(months[0])} – ${monthLabel(months[months.length - 1])}` : monthLabel(months[0]) : "—"}</td>
-                            <td className="num">{fmt(ds.reduce((n, d) => n + (d.rows_read || 0), 0))}</td>
-                            <td>{runs.length ? <a href={`#/s/${s.id}/ask`} onClick={(e) => e.stopPropagation()}>{runs.length} plan{runs.length > 1 ? "s" : ""}</a> : <span className="muted">Not used yet</span>}</td>
-                            <td className="muted">{dateLabel(ds[ds.length - 1]?.created_at ?? s.created_at)}</td>
+                          <tr key={d.id}>
+                            <td className="strong">{d.file_name}</td>
+                            <td className="ctr"><StateChip tone={tone}>{label}</StateChip></td>
+                            <td>{d.file_type ?? <span className="muted">unassigned</span>}</td>
+                            <td className="num">{fmt(d.rows_read)}</td>
+                            <td className="muted">{titleOf(d.session_id)}</td>
+                            <td className="muted">{dateLabel(d.created_at)}</td>
+                            <td>
+                              {MAPPABLE.includes(d.status)
+                                ? <button type="button" className="linkbtn" onClick={onMapping}>
+                                    {d.status === "ready" ? "Review mapping" : "Continue to mapping"}
+                                  </button>
+                                : d.status === "failed" ? <span className="muted">—</span>
+                                : <span className="muted">Still reading</span>}
+                            </td>
                           </tr>
                         );
                       })}
                     </tbody>
                   </table>
                 </div>
-                <div className="card-foot"><span>Showing {rows.length} of {detail.length} rows</span></div>
+                <div className="card-foot line">
+                  <span>Showing {list.length} of {rows.length} files</span>
+                  <span className="muted">Every file's fields are mapped together on Data mapping.</span>
+                </div>
               </>
             )}
         </section>
-
-        {cur && (
-          <section className="card">
-            <div className="card-head">
-              <h2>Files in {cur.title || "this chat"}</h2>
-              <span className="row">
-                <Button size="sm" icon={MessageSquare} disabled={!cur.datasets.some((d: Json) => d.status === "ready")} reason="Map a sales-order file to plan." onClick={() => onPlan(cur.id)}>Plan from this dataset</Button>
-              </span>
-            </div>
-            <div className="tblwrap">
-              <table className="tbl">
-                <thead><tr><th>File</th><th className="ctr">Status</th><th className="num">Rows</th><th>Type</th><th>Imported</th><th>Actions</th></tr></thead>
-                <tbody>
-                  {cur.datasets.map((d: Json) => {
-                    const [label, tone] = DATASET_STATUS[d.status] ?? [d.status, "neutral"];
-                    return (
-                      <tr key={d.id}>
-                        <td className="strong">{d.file_name}</td>
-                        <td className="ctr"><StateChip tone={tone}>{label}</StateChip></td>
-                        <td className="num">{fmt(d.rows_read)}</td>
-                        <td>{d.file_type ?? "—"}</td>
-                        <td className="muted">{dateLabel(d.created_at)}</td>
-                        <td>{d.status === "ready" ? <a href={`#/s/${cur.id}/map`}>Review mapping</a>
-                          : ["parsed", "mapped"].includes(d.status) ? <a href={`#/s/${cur.id}/map`}>Continue to mapping</a>
-                          : <span className="muted">Still reading</span>}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-            <div className="card-foot line"><span>Showing {cur.datasets.length} of {cur.datasets.length} rows</span></div>
-          </section>
-        )}
       </div>
     </main>
   );
