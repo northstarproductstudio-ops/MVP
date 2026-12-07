@@ -10,6 +10,7 @@ import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
 import { BrowseScreen } from "./screens/BrowseScreen";
 import { CrosswalkScreen } from "./screens/CrosswalkScreen";
+import { VariableMapping } from "./screens/VariableMapping";
 import { ExportsScreen } from "./screens/ExportsScreen";
 import { MappingScreen } from "./screens/MappingScreen";
 import { PipelineScreen } from "./screens/PipelineScreen";
@@ -23,7 +24,7 @@ const WORKSPACE = (import.meta.env.VITE_WORKSPACE_NAME as string) || "Workspace"
 type Route =
   | { page: "chat"; sid: string; stage: Stage; field?: string }
   | { page: "report"; sid: string; rid: string }
-  | { page: "data"; tab: "import" | "mapping"; field?: string }
+  | { page: "data"; tab: "import" | "mapping" | "skus"; field?: string }
   | { page: "settings" }
   | { page: "pipeline" }
   // Phase 3 flat routes. Channel, city, period and sku live in the query string, never
@@ -65,7 +66,10 @@ function parse(): Route {
   if (m) return { page: "chat", sid: m[1], stage: m[2] as Stage,
                   field: m[3] ? decodeURIComponent(m[3]) : undefined };
   // Import and the mapping review are one module with two tabs. The old paths still land.
-  if (h.startsWith("#/crosswalk") || h.startsWith("#/data/mapping")) return { page: "data", tab: "mapping" };
+  // Variable mapping and SKU matching are separate pages: one is about the columns in a
+  // file, the other about matching platform item IDs. The old crosswalk path lands on SKUs.
+  if (h.startsWith("#/crosswalk") || h.startsWith("#/data/skus")) return { page: "data", tab: "skus" };
+  if (h.startsWith("#/data/mapping")) return { page: "data", tab: "mapping" };
   if (h.startsWith("#/saved") || h.startsWith("#/data")) return { page: "data", tab: "import" };
   if (h.startsWith("#/settings")) return { page: "settings" };
   if (h.startsWith("#/pipeline")) return { page: "pipeline" };
@@ -229,7 +233,9 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     : route.page === "browse" ? "browse"
     : route.page === "io" ? "io" : "chats";
   const datasets: Json[] = session?.datasets ?? [];
-  const here = route.page === "data" ? (route.tab === "import" ? "Import data" : "Import data · Data mapping")
+  const here = route.page === "data"
+      ? (route.tab === "import" ? "Import data"
+         : route.tab === "mapping" ? "Import data · Data mapping" : "Import data · SKU matching")
     : route.page === "settings" ? "Settings" : route.page === "pipeline" ? "Pipeline"
     : route.page === "browse" ? `Modules · ${modules.find((m) => m.name === route.name)?.label ?? route.name}`
     : route.page === "io" ? (route.tab === "imports" ? "Import / Export · Import" : "Import / Export · Export")
@@ -240,17 +246,21 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   else if (route.page === "data") {
     const tabs = (
       <div className="tabs" role="tablist" aria-label="Import and mapping">
-        {([["import", "Import"], ["mapping", "Data mapping"]] as const).map(([t, lbl]) => (
+        {([["import", "Import", "#/data"], ["mapping", "Data mapping", "#/data/mapping"],
+           ["skus", "SKU matching", "#/data/skus"]] as const).map(([t, lbl, hash]) => (
           <button key={t} type="button" role="tab" className="tab" aria-selected={t === route.tab}
-            onClick={() => go(t === "import" ? "#/data" : "#/data/mapping")}>{lbl}</button>
+            onClick={() => go(hash)}>{lbl}</button>
         ))}
       </div>
     );
     body = route.tab === "import"
       ? <SavedDataScreen sessions={sessions} tabs={tabs} onRefresh={loadSessions}
+          onProcessed={() => go("#/data/mapping")}
           onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />
-      : <CrosswalkScreen onChanged={loadCw} tabs={tabs} sessions={sessions}
-          onOpenField={(sid, key) => go(`#/s/${sid}/map?field=${encodeURIComponent(key)}`)} />;
+      : route.tab === "mapping"
+      ? <VariableMapping tabs={tabs} onRefresh={loadSessions}
+          onContinue={async (id) => { await loadSessions(); go(`#/s/${id}/ask`); }} />
+      : <CrosswalkScreen onChanged={loadCw} tabs={tabs} />;
   }
   else if (route.page === "settings") body = <SettingsScreen />;
   else if (route.page === "pipeline") body = <PipelineScreen />;

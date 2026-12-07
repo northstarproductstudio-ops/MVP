@@ -60,6 +60,10 @@ export const api = {
     files.forEach((f) => fd.append("files", f, f.name));
     return req("/imports", { method: "POST", body: fd });
   },
+  // Every file in the workspace. Imports have no chat, so this is the mapping screen's source.
+  listImports: () => req<Json[]>("/imports"),
+  // Every readable file's proposal plus the variable catalogue, in one request.
+  mappingFields: () => req<Json>("/mapping/fields"),
   importStatus: (did: string) => req(`/imports/${did}`),
   mapping: (did: string) => req(`/imports/${did}/mapping`),
   saveMapping: (did: string, fields: Json[], note?: string) =>

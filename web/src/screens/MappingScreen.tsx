@@ -5,7 +5,7 @@ import { api, type Json } from "../api";
 import { DATASET_STATUS, fmt, STATE_LABEL } from "../components/common";
 import { Banner, Button, ErrorBlank, Loading, NoResults, Progress, SearchField, SelectField, StateChip } from "../components/ui";
 
-type Row = Json & { did: string; file: string; key: string; n: number; orig: Json };
+export type Row = Json & { did: string; file: string; key: string; n: number; orig: Json };
 
 const MAPPABLE = ["parsed", "mapped", "ready"];
 
@@ -275,7 +275,7 @@ export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSave
   );
 }
 
-function MapRow({ r, state, others, selected, onSelect, update, varInfo }: {
+export function MapRow({ r, state, others, selected, onSelect, update, varInfo }: {
   r: Row; state: string; others: Row[]; selected: boolean; onSelect: () => void;
   update: (key: string, patch: Json) => void; varInfo: Record<string, Json>;
 }) {

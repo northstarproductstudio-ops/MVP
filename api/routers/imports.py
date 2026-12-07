@@ -110,6 +110,51 @@ async def upload(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict
     return {"files": out}
 
 
+@router.get("/imports")
+async def list_imports(user: CurrentUser) -> list[dict[str, Any]]:
+    """Every file in the workspace, newest first.
+
+    An import belongs to the company, not to a chat, so a file uploaded from Import data
+    has no session and appears in no chat's datasets. The mapping screen reads this.
+    """
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute(f"""SELECT id::text, file_name, file_size, status, file_type,
+                              rows_read, rows_written, created_at, session_id::text AS session_id,
+                              proposal IS NOT NULL AS has_proposal
+                              FROM ({IMPORT_ROW}) i
+                              WHERE status <> 'duplicate'
+                              ORDER BY created_at DESC""")
+        rows = [dict(r) for r in await cur.fetchall()]
+    for d in rows:
+        d["type_name"] = REGISTRY[d["file_type"]].name if d["file_type"] in REGISTRY else d["file_type"]
+    return rows
+
+
+@router.get("/mapping/fields")
+async def mapping_fields(user: CurrentUser) -> dict[str, Any]:
+    """Every readable file's proposed mapping, and the variable catalogue, in one answer.
+
+    The mapping screen shows all files at once. Asking per file costs one round trip per
+    file, which is what made that screen arrive in pieces, so it asks for all of it here.
+    """
+    async with tenant_transaction(pool(), user.company_id) as cur:
+        await cur.execute(f"""SELECT id::text, file_name, status, file_type, rows_read, proposal
+                              FROM ({IMPORT_ROW}) i
+                              WHERE proposal IS NOT NULL
+                                AND status IN ('parsed','mapped','ready')
+                              ORDER BY created_at DESC""")
+        files = [dict(r) for r in await cur.fetchall()]
+        await cur.execute("SELECT name, category, data_type, tier, level FROM core.variable "
+                          "ORDER BY tier, category, name")
+        company_vars = [dict(r) for r in await cur.fetchall()]
+    vars_ = {v.name: {"name": v.name, "category": v.category, "data_type": v.data_type,
+                      "tier": v.tier, "level": v.level} for v in catalogue().values()}
+    for v in company_vars:
+        vars_.setdefault(v["name"], v)
+    return {"files": files, "variables": list(vars_.values()),
+            "categories": sorted(set(categories()) | {v["category"] for v in company_vars})}
+
+
 @router.get("/imports/{import_id}")
 async def import_progress(import_id: str, user: CurrentUser) -> dict[str, Any]:
     async with tenant_transaction(pool(), user.company_id) as cur:

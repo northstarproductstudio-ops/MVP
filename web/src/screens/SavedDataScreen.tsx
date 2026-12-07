@@ -6,8 +6,9 @@ import { DATASET_STATUS, dateLabel, fmt, monthLabel, PLATFORMS_OF } from "../com
 import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
 import { UploadDrop } from "./UploadDrop";
 
-export function SavedDataScreen({ sessions, onPlan, onRefresh, tabs }: {
-  sessions: Json[]; onPlan: (sid: string) => void; onRefresh: () => void; tabs?: ReactNode;
+export function SavedDataScreen({ sessions, onPlan, onRefresh, onProcessed, tabs }: {
+  sessions: Json[]; onPlan: (sid: string) => void; onRefresh: () => void;
+  onProcessed?: () => void; tabs?: ReactNode;
 }) {
   const [detail, setDetail] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export function SavedDataScreen({ sessions, onPlan, onRefresh, tabs }: {
           <SearchField value={q} onChange={setQ} placeholder="Filter datasets" width={220} />
         </div>
 
-        <UploadDrop onImported={() => { load(); onRefresh(); }} />
+        <UploadDrop onImported={() => { load(); onRefresh(); }} onProcessed={onProcessed} />
 
         <section className="card">
           {error ? <ErrorBlank text={`The datasets didn’t load. Nothing was changed. ${error}`} onAction={load} />

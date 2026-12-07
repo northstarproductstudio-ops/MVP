@@ -1,6 +1,6 @@
 // The dropzone on the Import Data screen. Imports go to the workspace, not to a chat:
 // data belongs to the company, and starting a conversation is a separate act.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 import { api, type Json } from "../api";
 import { bytes } from "../components/common";
@@ -8,12 +8,42 @@ import { Banner, StateChip } from "../components/ui";
 
 const ALLOWED = [".csv", ".xlsx", ".xlsm", ".xls"];
 
-export function UploadDrop({ onImported }: { onImported: () => void }) {
+const PENDING = ["uploaded", "parsing"];
+
+export function UploadDrop({ onImported, onProcessed }: {
+  onImported: () => void;
+  // Called once every file in this upload has been read. Mapping is the next thing the
+  // person has to do, so the screen goes there rather than leaving them on the dropzone.
+  onProcessed?: () => void;
+}) {
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<Json[]>([]);
   const input = useRef<HTMLInputElement>(null);
+  const alive = useRef(true);
+  useEffect(() => () => { alive.current = false; }, []);
+
+  // Reading happens in the worker, so there is nothing to await: ask until the files are
+  // no longer pending. Gives up quietly after about two minutes and leaves the person here.
+  const watch = async (ids: string[]) => {
+    setReading(true);
+    for (let i = 0; i < 48 && alive.current; i++) {
+      await new Promise((r) => setTimeout(r, 2500));
+      if (!alive.current) return;
+      const all: Json[] = await api.listImports().catch(() => []);
+      const mine = all.filter((d) => ids.includes(d.id));
+      if (mine.length === ids.length && mine.every((d) => !PENDING.includes(d.status))) {
+        if (!alive.current) return;
+        setReading(false);
+        onImported();
+        onProcessed?.();
+        return;
+      }
+    }
+    if (alive.current) setReading(false);
+  };
 
   const send = (files: File[]) => {
     const ok = files.filter((f) => ALLOWED.some((e) => f.name.toLowerCase().endsWith(e)));
@@ -24,7 +54,13 @@ export function UploadDrop({ onImported }: { onImported: () => void }) {
     setBusy(true);
     setError(null);
     api.uploadToWorkspace(ok)
-      .then((r: Json) => { setDone(r.files ?? []); onImported(); })
+      .then((r: Json) => {
+        const files: Json[] = r.files ?? [];
+        setDone(files);
+        onImported();
+        const ids = files.filter((f) => f.status === "uploaded" && f.import_id).map((f) => f.import_id as string);
+        if (ids.length && onProcessed) void watch(ids);
+      })
       .catch((e) => setError(e.message))
       .finally(() => setBusy(false));
   };
@@ -58,7 +94,12 @@ export function UploadDrop({ onImported }: { onImported: () => void }) {
             onChange={(e) => { send([...(e.target.files ?? [])]); e.target.value = ""; }} />
         </div>
 
-        {busy && <Banner tone="info" role="status">Reading the files…</Banner>}
+        {busy && <Banner tone="info" role="status">Uploading the files…</Banner>}
+        {reading && (
+          <Banner tone="info" role="status">
+            Reading the files. Variable mapping opens as soon as they are read.
+          </Banner>
+        )}
         {error && <Banner tone="crit" role="alert">{error}</Banner>}
         {done.length > 0 && (
           <div className="tblwrap" style={{ marginTop: 12 }}>
