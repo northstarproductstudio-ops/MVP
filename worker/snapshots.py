@@ -27,10 +27,18 @@ def company_rules(conn: psycopg.Connection, company_id: str) -> tuple[list[er.Cu
     return rules, aliases or er.seed_city_aliases()
 
 
-def ready_datasets(conn: psycopg.Connection, company_id: str, session_id: str) -> list[dict[str, Any]]:
+def ready_datasets(conn: psycopg.Connection, company_id: str, session_id: str | None = None
+                   ) -> list[dict[str, Any]]:
+    """Every ready import the company has, whichever chat it arrived in.
+
+    Data belongs to the company, not to the conversation that happened to upload it: a
+    chat asks about everything imported, and a file imported in one chat is available to
+    the next. session_id is kept for callers that still name one, and ignored.
+    """
+    _ = session_id
     return [dict(r) for r in conn.execute(
-        f"SELECT id::text, file_type, created_at FROM ({IMPORT_ROW}) i WHERE company_id=%s AND session_id=%s "
-        "AND status='ready' ORDER BY created_at", (company_id, session_id)).fetchall()]
+        f"SELECT id::text, file_type, created_at FROM ({IMPORT_ROW}) i WHERE company_id=%s "
+        "AND status='ready' ORDER BY created_at, id", (company_id,)).fetchall()]
 
 
 def snapshot_is_current(conn: psycopg.Connection, company_id: str, session_id: str) -> str | None:

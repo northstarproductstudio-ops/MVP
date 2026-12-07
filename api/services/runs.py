@@ -73,8 +73,11 @@ async def _config_version(cur: psycopg.AsyncCursor[Any], company_id: str) -> tup
 
 
 async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
+    # Readiness is a property of the company's data, not of this chat: a sales-order file
+    # mapped in any chat lets every chat plan. Only the "already running" check below stays
+    # per chat, because that is about this conversation, not about the data.
     await cur.execute(f"SELECT id::text, file_type, mapping_version_id::text AS mv FROM ({IMPORT_ROW}) i "
-                      "WHERE session_id=%s AND status='ready'", (session_id,))
+                      "WHERE status='ready'")
     ready = await cur.fetchall()
     sales = [r for r in ready if r["file_type"] == "erp_sales_orders"]
     if not sales:
@@ -92,7 +95,7 @@ async def preconditions(cur: psycopg.AsyncCursor[Any], session_id: str) -> date:
         raise PreconditionError("A plan is already running in this chat; wait for it to finish.")
     await cur.execute("SELECT max(order_date) AS d FROM core.sellin_line s "
                       "JOIN raw.import_event d ON d.import_id = s.import_id "
-                      "WHERE d.session_id=%s AND d.status='ready'", (session_id,))
+                      "WHERE d.status='ready'")
     r = await cur.fetchone()
     if not r or not r["d"]:
         raise PreconditionError("The sales-order data has no dates.")

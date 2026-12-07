@@ -775,3 +775,33 @@ def test_an_allocated_plan_line_must_name_its_rule(db):
         assert rows["L1"]["grain"] == "city" and rows["L1"]["allocated"] is False
         assert rows["L3"]["grain"] == "dc" and rows["L3"]["allocated"] is True
         assert {r["qty_uom"] for r in rows.values()} == {"each"}
+
+
+def test_data_imported_in_one_chat_is_visible_to_another(db):
+    """The workspace is the company's, not the conversation's."""
+    from worker.snapshots import ready_datasets
+
+    with psycopg.connect(db, autocommit=True) as su:
+        cid, chat_a = _company(su)
+        su.row_factory = dict_row
+        chat_b = su.execute("INSERT INTO core.chat_session (company_id, title) VALUES (%s,'second') "
+                            "RETURNING id::text AS id", (cid,)).fetchone()["id"]
+        # One ready import, uploaded in chat A only.
+        fid = _inbox(su, cid, uuid.uuid4().hex, "orders.csv")
+        su.execute("INSERT INTO raw.import_event (company_id, inbox_file_id, session_id, status, template) "
+                   "VALUES (%s,%s,%s,'ready','erp_sales_orders')", (cid, fid, chat_a))
+
+        seen_from_a = {d["id"] for d in ready_datasets(su, cid, chat_a)}
+        seen_from_b = {d["id"] for d in ready_datasets(su, cid, chat_b)}
+        assert seen_from_a == seen_from_b and len(seen_from_b) >= 1, (seen_from_a, seen_from_b)
+
+    # Another company's import never crosses over.
+    with psycopg.connect(db, autocommit=True) as su:
+        other, other_chat = _company(su)
+        su.row_factory = dict_row
+        ofid = _inbox(su, other, uuid.uuid4().hex, "theirs.csv")
+        su.execute("INSERT INTO raw.import_event (company_id, inbox_file_id, session_id, status, template) "
+                   "VALUES (%s,%s,%s,'ready','erp_sales_orders')", (other, ofid, other_chat))
+        mine = {d["id"] for d in ready_datasets(su, cid, chat_a)}
+        theirs = {d["id"] for d in ready_datasets(su, other, other_chat)}
+        assert mine and theirs and not (mine & theirs), "a company saw another company's import"

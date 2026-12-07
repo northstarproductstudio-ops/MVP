@@ -67,10 +67,12 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
   const end = useRef<HTMLDivElement>(null);
   const atBottom = useRef(true);
   const datasets: Json[] = session.datasets ?? [];
-  const ready = datasets.some((d) => d.status === "ready");
+  // Readiness is company-wide: a file mapped in any chat can be asked about here.
+  const cd: Json = session.company_data ?? {};
+  const ready = (cd.ready ?? 0) > 0;
   // a saved mapping is re-stored by the worker (status "mapped"); plans and questions wait for it
-  const storing = datasets.filter((d) => d.status === "mapped").length;
-  const salesReady = datasets.some((d) => d.file_type === "erp_sales_orders" && d.status === "ready");
+  const storing = cd.storing ?? 0;
+  const salesReady = (cd.sales_ready ?? 0) > 0;
   const canAsk = ready && !storing;
 
   useEffect(() => {
@@ -145,11 +147,11 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
               {ws.datasets} files · data {ws.date_from} to {ws.as_of} · {fmt(ws.skus)} SKUs · {ws.cities?.length} cities · {ws.platforms?.length} platforms
             </p>
           )}
-          {!datasets.length && empty && (
+          {!(cd.files ?? 0) && empty && (
             <div className="blank" style={{ padding: "64px 0 24px" }}>
-              <span className="t-lg">This chat has no data yet.</span>
-              <span className="muted">Upload sales files, or pick data already imported in another chat.</span>
-              <Button variant="primary" size="sm" onClick={onGoImport}>Add data</Button>
+              <span className="t-lg">Nothing has been imported yet.</span>
+              <span className="muted">Import sales files to ask about them. Anything imported is available in every chat.</span>
+              <Button variant="primary" size="sm" onClick={onGoImport}>Import data</Button>
             </div>
           )}
           {storing > 0 && (
@@ -158,11 +160,11 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
               usually within a minute.
             </Banner>
           )}
-          {datasets.length > 0 && !storing && !salesReady && (
+          {(cd.files ?? 0) > 0 && !storing && !salesReady && (
             <Banner tone="warn">
               <span className="row between wrap" style={{ width: "100%" }}>
-                <span>{ready ? "No sales-order file (Zoho) is mapped in this chat, so a plan can't run yet. You can still ask about the other files."
-                  : "No file in this chat has a saved mapping yet. Planning opens when a sales-order file is mapped."}</span>
+                <span>{ready ? "No sales-order file (Zoho) is mapped yet, so a plan can't run. You can still ask about the other data."
+                  : "No file has a saved mapping yet. Planning opens when a sales-order file is mapped."}</span>
                 <Button size="sm" onClick={onGoMap}>Fix the mapping</Button>
               </span>
             </Banner>
@@ -235,7 +237,7 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
           <form className="composer" onSubmit={(e) => { e.preventDefault(); ask(q); }}>
             <label className="grow" style={{ display: "flex" }}>
               <span className="sr-only">Message</span>
-              <textarea rows={1} value={q} disabled={!canAsk} placeholder={storing ? "Storing your files…" : ready ? "Ask about the plan, or plan another month" : datasets.length ? "Map a sales-order file first" : "Add data to this chat first"}
+              <textarea rows={1} value={q} disabled={!canAsk} placeholder={storing ? "Storing your files…" : ready ? "Ask about the plan, or plan another month" : (cd.files ?? 0) ? "Map a sales-order file first" : "Import data first"}
                 onChange={(e) => { setQ(e.target.value); e.target.style.height = "auto"; e.target.style.height = `${e.target.scrollHeight}px`; }}
                 onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); ask(q); } }} />
             </label>

@@ -64,7 +64,17 @@ async def get_session(session_id: str, user: CurrentUser) -> dict[str, Any]:
         await cur.execute("SELECT id::text, status, target_month, created_at, dp_total FROM meta.workflow_run "
                           "WHERE session_id=%s ORDER BY created_at", (session_id,))
         runs = [dict(r) for r in await cur.fetchall()]
-    return {**dict(s), "datasets": datasets, "messages": messages, "runs": runs}
+        # What the company has, not just this chat. The chat's own files stay in
+        # "datasets" — Import and Map are about this conversation — but whether a question
+        # can be asked depends on everything imported anywhere.
+        await cur.execute(f"""SELECT count(*) FILTER (WHERE status = 'ready') AS ready,
+                                     count(*) FILTER (WHERE status = 'mapped') AS storing,
+                                     count(*) FILTER (WHERE status = 'ready'
+                                                      AND file_type = 'erp_sales_orders') AS sales_ready,
+                                     count(*) AS files
+                              FROM ({IMPORT_ROW}) i""")
+        company = dict(await cur.fetchone() or {})
+    return {**dict(s), "datasets": datasets, "messages": messages, "runs": runs, "company_data": company}
 
 
 @router.delete("/sessions/{session_id}")

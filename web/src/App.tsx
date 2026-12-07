@@ -236,7 +236,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     try {
       const s = await api.createSession("Demand planning");
       await loadSessions();
-      go(`#/s/${s.id}/import`);
+      go(`#/s/${s.id}/ask`);
     } finally {
       creating.current = false;
     }
