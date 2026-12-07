@@ -155,19 +155,6 @@ p { margin: 0; }
 .crumbs .sep { color: var(--line-strong); }
 .crumbs .here { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
-.rail { height: 48px; flex: none; padding: 0 var(--page-margin); background: var(--surface); border-bottom: 1px solid var(--line); display: flex; align-items: center; }
-.rail ol { list-style: none; margin: 0; padding: 0; display: flex; align-items: center; gap: 12px; }
-.rail li { display: inline-flex; align-items: center; gap: 8px; position: relative; }
-.rail .step { display: inline-flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 0; color: var(--text); border-radius: var(--radius-chip); }
-.rail .step[aria-disabled="true"] { color: var(--text-secondary); cursor: not-allowed; }
-.rail .node { width: 20px; height: 20px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; flex: none; }
-.rail .node.done { background: var(--primary); color: var(--on-primary); }
-.rail .node.current { border: 2px solid var(--accent); }
-.rail .node.current::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-.rail .node.todo { border: 1px solid var(--line-strong); }
-.rail .link { width: 48px; height: 1px; background: var(--line-strong); }
-.rail .link.done { height: 2px; background: var(--primary); }
-.rail .note { font-size: var(--text-caption); line-height: var(--leading-caption); color: var(--text-secondary); }
 .tip { position: absolute; left: -8px; top: 30px; z-index: 20; width: 260px; padding: 8px 10px; background: var(--primary); color: var(--on-primary);
   border-radius: var(--radius-chip); font-size: var(--text-small); line-height: var(--leading-small); box-shadow: var(--shadow-container);
   opacity: 0; pointer-events: none; transition: opacity var(--dur-fast); }

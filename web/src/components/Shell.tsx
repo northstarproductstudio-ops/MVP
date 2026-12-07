@@ -1,12 +1,11 @@
 // Global shell: 232/64 left nav, 56 top bar with breadcrumb, 48 step rail on Import, Map, Plan.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import {
-  ArrowLeftRight, Check, CircleHelp, CircleUser, Database, FileOutput, Inbox, Link2, ListChecks, LogOut,
+  ArrowLeftRight, CircleHelp, CircleUser, Database, FileOutput, Inbox, Link2, ListChecks, LogOut,
   MessageSquare, Moon,
   PanelLeftClose, PanelLeftOpen, Plus, Settings, Sun, Table2, Trash2, Workflow,
 } from "lucide-react";
 import type { Json } from "../api";
-import type { Stage } from "./common";
 import { IconButton } from "./ui";
 
 export type NavId = "chats" | "saved" | "crosswalk" | "settings" | "pipeline"
@@ -106,41 +105,5 @@ export function TopBar({ workspace, here }: { workspace: string; here: string })
       </nav>
       <IconButton icon={CircleHelp} label="Help" onClick={() => window.open("https://github.com/northstarproductstudio-ops/MVP#readme", "_blank")} />
     </header>
-  );
-}
-
-type Gate = { open: boolean; reason?: string; note?: string };
-
-export function StepRail({ stage, done, gates, onGo }: {
-  stage: Stage; done: Record<Stage, boolean>; gates: Record<Stage, Gate>; onGo: (s: Stage) => void;
-}) {
-  const steps: [Stage, string][] = [["import", "Import"], ["map", "Map"], ["ask", "Plan"]];
-  const idx = steps.findIndex(([s]) => s === stage);
-  return (
-    <div className="rail">
-      <ol aria-label="Data preparation steps">
-        {steps.map(([s, label], i) => {
-          const current = i === idx;
-          const isDone = !current && done[s];
-          const g = gates[s];
-          const node = isDone ? "done" : current ? "current" : "todo";
-          const items: ReactNode[] = [];
-          if (i > 0) items.push(<li key={`l${s}`} aria-hidden="true" className={`link ${steps.slice(0, i).every(([p]) => done[p]) ? "done" : ""}`} />);
-          items.push(
-            <li key={s} aria-current={current ? "step" : undefined} className={!g.open && !current ? "has-tip" : undefined}>
-              <button type="button" className="step" aria-disabled={!g.open && !current ? true : undefined}
-                aria-describedby={!g.open && !current ? `rail-${s}` : undefined}
-                onClick={() => (g.open || current) && onGo(s)}>
-                <span className={`node ${node}`}>{isDone ? <Check size={12} aria-hidden="true" /> : node === "todo" ? i + 1 : null}</span>
-                <span className={current ? "strong" : undefined}>{label}</span>
-              </button>
-              {(current ? g.note ?? "Current" : isDone ? "Done" : null) && <span className="note">{current ? g.note ?? "Current" : "Done"}</span>}
-              {!g.open && !current && g.reason && <span id={`rail-${s}`} role="tooltip" className="tip">{g.reason}</span>}
-            </li>,
-          );
-          return items;
-        })}
-      </ol>
-    </div>
   );
 }

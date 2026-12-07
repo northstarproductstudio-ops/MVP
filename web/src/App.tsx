@@ -5,7 +5,7 @@ import { Copy, LogIn, Trash2 } from "lucide-react";
 import { api, type BrowseFilters, type Json } from "./api";
 import { getToken, signIn, signOut, supabase, usesDevToken } from "./auth";
 import { dateLabel, type Stage } from "./components/common";
-import { Sidebar, StepRail, TopBar, useTheme, type NavId } from "./components/Shell";
+import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
 import { Banner, Button, Dialog, ErrorBlank, Loading } from "./components/ui";
 import { AskScreen } from "./screens/AskScreen";
 import { BrowseScreen } from "./screens/BrowseScreen";
@@ -349,21 +349,8 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
   else if (route.page !== "chat" || !session) body = <div className="content"><div className="inner"><div className="card"><Loading text="Restoring this chat: messages, cards and where you were." /></div></div></div>;
   else {
     const stage = route.stage;
-    const anyParsed = datasets.some((d) => ["parsed", "mapped", "ready"].includes(d.status));
-    const anyReady = datasets.some((d) => d.status === "ready");
-    const reading = datasets.some((d) => ["uploaded", "parsing"].includes(d.status));
-    const rail = (
-      <StepRail stage={stage} onGo={(s) => go(`#/s/${sid}/${s}`)}
-        done={{ import: datasets.some((d) => !["failed", "duplicate"].includes(d.status)), map: anyReady, ask: (session.runs ?? []).some((r: Json) => r.status === "succeeded") }}
-        gates={{
-          import: { open: true },
-          map: { open: anyParsed, reason: "Continue to mapping once a file is ready.", note: reading && stage === "map" ? "Preparing" : undefined },
-          ask: { open: anyReady, reason: anyParsed ? "Save the mapping of a sales-order file to plan." : "Map a sales-order file to plan." },
-        }} />
-    );
     body = (
       <>
-        {rail}
         {stage === "import" && <ImportScreen sessionId={session.id} datasets={datasets} sessions={sessions} onRefresh={refresh}
           onContinue={() => go(`#/s/${sid}/map`)} onUseSaved={(id) => go(`#/s/${id}/map`)} />}
         {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/crosswalk")}
