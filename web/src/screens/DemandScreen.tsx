@@ -3,7 +3,7 @@
 // A plan is a thing you made at a point in time, not a live table: you want to see the
 // ones you have, hand one to someone, and look inside without losing your place. So the
 // list stays on screen and the detail opens underneath it rather than taking over.
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Download, Table2 } from "lucide-react";
 import { api, download, type Json } from "../api";
 import { dateLabel, fmt, monthLabel } from "../components/common";
@@ -28,6 +28,15 @@ export function DemandScreen({ tabs, onEditLine }: {
   const [q, setQ] = useState("");
   const [open, setOpen] = useState<Json | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const report = useRef<HTMLDivElement | null>(null);
+
+  // The report opens under the list, and the list can be long: 24 plans is a lot to
+  // scroll past to reach the one just asked for. Bring it up to the top of the view.
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(() => report.current?.scrollIntoView({ block: "start", behavior: "smooth" }), 80);
+    return () => clearTimeout(t);
+  }, [open?.id]); // eslint-disable-line
 
   const load = () => {
     setError(null);
@@ -115,9 +124,11 @@ export function DemandScreen({ tabs, onEditLine }: {
         {open && (
           // The plan as the report shows it -- city tabs, patterns, the three DP columns
           // and the factor trail -- inside the page, so the list and the nav stay put.
-          <ReportView runId={String(open.id)} session={null} embedded
-            onBack={() => setOpen(null)}
-            onEditLine={(text) => onEditLine?.(String(open.id), open.session_id ? String(open.session_id) : null, text)} />
+          <div ref={report} style={{ scrollMarginTop: 12 }}>
+            <ReportView runId={String(open.id)} session={null} embedded
+              onBack={() => setOpen(null)}
+              onEditLine={(text) => onEditLine?.(String(open.id), open.session_id ? String(open.session_id) : null, text)} />
+          </div>
         )}
       </div>
     </main>
