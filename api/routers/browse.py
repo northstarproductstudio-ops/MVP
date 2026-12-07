@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from pydantic import Field as PydField
 
+from core.sql import EXCLUDED_IMPORTS
 from api.deps import CurrentUser, pool
 from core.db import tenant_transaction
 
@@ -149,6 +150,10 @@ def _where(rel: Relation, channel: str | None, city: str | None, period: str | N
            sku: str | None, q: str | None) -> tuple[str, dict[str, Any]]:
     """Build the filter. Every value is bound; only registry-declared columns are named."""
     parts, args = ["x.company_id = meta.current_company()"], {}
+    # Rows that came in on a hidden import are not part of the workspace's working data,
+    # so the tables do not show them either. Only relations that record an import can say.
+    if any("x.import_id" in c for c in rel.columns):
+        parts.append(f"x.import_id::text <> ALL ({EXCLUDED_IMPORTS})")
     for value, column, key in ((channel, rel.channel_column, "channel"), (city, rel.city_column, "city"),
                                (sku, rel.sku_column, "sku")):
         if value:

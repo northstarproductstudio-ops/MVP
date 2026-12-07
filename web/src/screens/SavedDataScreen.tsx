@@ -24,6 +24,7 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
 
   // Hiding keeps the file and its rows; plans, chat and mapping stop counting it.
   const toggleHidden = async (d: Json) => {
@@ -35,9 +36,9 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
 
   const load = () => {
     setError(null);
-    api.listImports().then(setRows).catch((e) => setError(e.message));
+    api.listImports(showHidden).then(setRows).catch((e) => setError(e.message));
   };
-  useEffect(load, []); // eslint-disable-line
+  useEffect(load, [showHidden]); // eslint-disable-line
 
   // Files imported into a chat keep its name; everything else came in through this page.
   const titleOf = (sid: string | null) =>
@@ -56,7 +57,13 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
             <h1>Import data</h1>
             <p className="muted">Every file in this workspace. Hiding one leaves its rows untouched but keeps it out of plans, chat and mapping.</p>
           </div>
-          <SearchField value={q} onChange={setQ} placeholder="Filter files" width={220} />
+          <span className="row" style={{ gap: 12 }}>
+            <label className="row t-small muted" style={{ gap: 6 }}>
+              <input type="checkbox" checked={showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+              Show hidden
+            </label>
+            <SearchField value={q} onChange={setQ} placeholder="Filter files" width={220} />
+          </span>
         </div>
 
         <UploadDrop onImported={() => { load(); onRefresh(); }} onProcessed={onProcessed} />
@@ -64,7 +71,8 @@ export function SavedDataScreen({ sessions, onRefresh, onProcessed, onMapping, t
         <section className="card">
           {error ? <ErrorBlank text={`The files didn’t load. Nothing was changed. ${error}`} onAction={load} />
             : !rows ? <Loading text="Loading the files in this workspace." />
-            : !rows.length ? <Empty text="Nothing imported yet. Use the box above to add files." />
+            : !rows.length ? <Empty text={showHidden ? "Nothing imported yet. Use the box above to add files."
+                : "No files in use. Tick Show hidden to see the ones kept out of the way."} />
             : !list.length ? <NoResults count={`0 of ${rows.length} files`} text="No files match these filters." action="Clear filters" onAction={() => setQ("")} />
             : (
               <>

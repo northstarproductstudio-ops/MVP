@@ -115,7 +115,7 @@ async def upload(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict
 
 
 @router.get("/imports")
-async def list_imports(user: CurrentUser) -> list[dict[str, Any]]:
+async def list_imports(user: CurrentUser, include_hidden: bool = False) -> list[dict[str, Any]]:
     """Every import this company has ever attempted, newest first.
 
     An import belongs to the company, not to a chat, so a file uploaded from Import data
@@ -130,7 +130,8 @@ async def list_imports(user: CurrentUser) -> list[dict[str, Any]]:
                               proposal IS NOT NULL AS has_proposal,
                               id::text = ANY ({EXCLUDED_IMPORTS}) AS hidden
                               FROM ({IMPORT_ROW}) i
-                              ORDER BY created_at DESC""")
+                              WHERE %s OR id::text <> ALL ({EXCLUDED_IMPORTS})
+                              ORDER BY created_at DESC""", (include_hidden,))
         rows = [dict(r) for r in await cur.fetchall()]
     for d in rows:
         d["type_name"] = REGISTRY[d["file_type"]].name if d["file_type"] in REGISTRY else d["file_type"]
