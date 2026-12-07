@@ -98,7 +98,7 @@ export function MappingScreen({ datasets, onSaved, onCrosswalk, onImport, onSave
           <div className="blank">
             <span>No files in this chat yet. Add the platform exports you want to plan from.</span>
             <span className="t-small muted">Files imported in other chats are listed in Data.</span>
-            <span className="row"><Button variant="primary" size="sm" icon={FileUp} onClick={onImport}>Go to Import</Button>
+            <span className="row"><Button variant="primary" size="sm" icon={FileUp} onClick={onImport}>Go to Import data</Button>
               <Button size="sm" icon={Database} onClick={onSavedData}>Open Data</Button></span>
           </div>
         </div>
@@ -381,7 +381,7 @@ function FileState({ d, onImport, onRefresh }: { d: Json; onImport: () => void; 
         {dup ? <TriangleAlert size={16} className="risk" aria-hidden="true" /> : <OctagonX size={16} className="risk" aria-hidden="true" />}
         <span className="strong">{dup ? `${d.file_name} was already imported.` : `${d.file_name} was not imported.`}</span>
         <span className="t-small muted">{d.error || (dup ? "Its rows are already stored from the earlier import." : "This file could not be read.")} There is nothing to map in it.</span>
-        <Button size="sm" icon={ArrowLeft} onClick={onImport}>Back to Import</Button>
+        <Button size="sm" icon={ArrowLeft} onClick={onImport}>Back to Import data</Button>
       </div></div>
     );
   }

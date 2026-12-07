@@ -60,11 +60,6 @@ export const api = {
     files.forEach((f) => fd.append("files", f, f.name));
     return req("/imports", { method: "POST", body: fd });
   },
-  upload: (sid: string, files: File[]) => {
-    const fd = new FormData();
-    files.forEach((f) => fd.append("files", f, f.name));
-    return req(`/sessions/${sid}/imports`, { method: "POST", body: fd });
-  },
   importStatus: (did: string) => req(`/imports/${did}`),
   mapping: (did: string) => req(`/imports/${did}/mapping`),
   saveMapping: (did: string, fields: Json[], note?: string) =>

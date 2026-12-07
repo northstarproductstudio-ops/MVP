@@ -20,45 +20,24 @@ from core.sql import IMPORT_ROW
 from core.storage import upload_key
 
 router = APIRouter(tags=["imports"])
+# Files per upload, and the ceiling on what one workspace keeps.
 MAX_FILES = 10
-# Imports made outside a chat are not bounded by one chat's limit.
 MAX_COMPANY_FILES = 100
 ALLOWED = (".csv", ".xlsx", ".xlsm", ".xls")
 CHUNK = 1024 * 1024
 
 
 @router.post("/imports")
-async def upload_to_company(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict[str, Any]:
-    """Import data without a conversation. The Import Data screen uses this."""
-    return await _upload(None, user, files)
-
-
-@router.post("/sessions/{session_id}/imports")
-async def upload(session_id: str, user: CurrentUser, files: list[UploadFile] = File(...)) -> dict[str, Any]:
-    """Import from inside a chat. The import is still the company's; the chat is recorded."""
-    return await _upload(session_id, user, files)
-
-
-async def _upload(session_id: str | None, user: CurrentUser, files: list[UploadFile]) -> dict[str, Any]:
+async def upload(user: CurrentUser, files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    """Import data into the workspace. There is no per-chat import: data is the company's."""
+    session_id: str | None = None
     if not 1 <= len(files) <= MAX_FILES:
         raise HTTPException(400, f"Add between 1 and {MAX_FILES} files")
     async with tenant_transaction(pool(), user.company_id) as cur:
-        if session_id is not None:
-            await cur.execute("SELECT 1 FROM core.chat_session WHERE id=%s", (session_id,))
-            if not await cur.fetchone():
-                raise HTTPException(404, "chat not found")
-        # The cap counts the chat's files when there is a chat, and the company's when
-        # there is not, so importing outside a conversation is still bounded.
-        if session_id is not None:
-            await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id=%s AND status NOT IN "
-                              "('failed','duplicate')", (session_id,))
-            limit, what = MAX_FILES, "A chat"
-        else:
-            await cur.execute("SELECT count(*) AS n FROM raw.import_event WHERE session_id IS NULL "
-                              "AND status NOT IN ('failed','duplicate')")
-            limit, what = MAX_COMPANY_FILES, "The workspace"
-        if (await cur.fetchone())["n"] + len(files) > limit:
-            raise HTTPException(400, f"{what} holds at most {limit} files")
+        await cur.execute("SELECT count(*) AS n FROM raw.import_event "
+                          "WHERE status NOT IN ('failed','duplicate')")
+        if (await cur.fetchone())["n"] + len(files) > MAX_COMPANY_FILES:
+            raise HTTPException(400, f"The workspace holds at most {MAX_COMPANY_FILES} files")
     out = []
     for f in files:
         name = f.filename or "upload"

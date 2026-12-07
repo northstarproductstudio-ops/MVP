@@ -12,7 +12,6 @@ import { AskScreen } from "./screens/AskScreen";
 import { BrowseScreen } from "./screens/BrowseScreen";
 import { CrosswalkScreen } from "./screens/CrosswalkScreen";
 import { ExportsScreen } from "./screens/ExportsScreen";
-import { ImportScreen } from "./screens/ImportScreen";
 import { MappingScreen } from "./screens/MappingScreen";
 import { PipelineScreen } from "./screens/PipelineScreen";
 import { ReportView } from "./screens/ReportView";
@@ -63,7 +62,7 @@ function parse(): Route {
   const h = window.location.hash;
   let m = h.match(/^#\/s\/([0-9a-f-]+)\/report\/([0-9a-f-]+)/);
   if (m) return { page: "report", sid: m[1], rid: m[2] };
-  m = h.match(/^#\/s\/([0-9a-f-]+)\/(import|map|ask)(?:\?field=([^&]+))?/);
+  m = h.match(/^#\/s\/([0-9a-f-]+)\/(map|ask)(?:\?field=([^&]+))?/);
   if (m) return { page: "chat", sid: m[1], stage: m[2] as Stage,
                   field: m[3] ? decodeURIComponent(m[3]) : undefined };
   // Import and the mapping review are one module with two tabs. The old paths still land.
@@ -320,8 +319,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
       </div>
     );
     body = route.tab === "import"
-      ? <SavedDataScreen sessions={sessions} tabs={tabs} onOpen={(id, st) => go(`#/s/${id}/${st}`)}
-          onRefresh={loadSessions}
+      ? <SavedDataScreen sessions={sessions} tabs={tabs} onRefresh={loadSessions}
           onPlan={(id) => { setPending("Create a demand plan for next month"); go(`#/s/${id}/ask`); }} />
       : <CrosswalkScreen onChanged={loadCw} tabs={tabs} sessions={sessions}
           onOpenField={(sid, key) => go(`#/s/${sid}/map?field=${encodeURIComponent(key)}`)} />;
@@ -353,14 +351,12 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
     const stage = route.stage;
     body = (
       <>
-        {stage === "import" && <ImportScreen sessionId={session.id} datasets={datasets} sessions={sessions} onRefresh={refresh}
-          onContinue={() => go(`#/s/${sid}/map`)} onUseSaved={(id) => go(`#/s/${id}/map`)} />}
         {stage === "map" && <MappingScreen datasets={datasets} onCrosswalk={() => go("#/data/mapping")}
-          onImport={() => go(`#/s/${sid}/import`)} onSavedData={() => go("#/data")} onRefresh={refresh} focusField={route.field}
+          onImport={() => go("#/data")} onSavedData={() => go("#/data")} onRefresh={refresh} focusField={route.field}
           onSaved={async () => { await refresh(); loadCw(); go(`#/s/${sid}/ask`); }} />}
         {stage === "ask" && <AskScreen session={session} crosswalkCount={cwCount} pendingQuestion={pending} draft={draft}
           onConsumed={() => { setPending(null); setDraft(null); }} onOpenReport={(rid) => go(`#/s/${sid}/report/${rid}`)}
-          onGoImport={() => go(`#/s/${sid}/import`)} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/data/mapping")} onTitle={loadSessions} />}
+          onGoImport={() => go("#/data")} onGoMap={() => go(`#/s/${sid}/map`)} onGoCrosswalk={() => go("#/data/mapping")} onTitle={loadSessions} />}
       </>
     );
   }

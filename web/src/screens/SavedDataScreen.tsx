@@ -1,15 +1,13 @@
 // S-05: datasets kept across chats. Each chat's imported files form one dataset.
 import { useEffect, useState, type ReactNode } from "react";
-import { MessageSquare, Plus } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 import { api, type Json } from "../api";
 import { DATASET_STATUS, dateLabel, fmt, monthLabel, PLATFORMS_OF } from "../components/common";
 import { Button, Empty, ErrorBlank, Loading, NoResults, SearchField, StateChip } from "../components/ui";
 import { UploadDrop } from "./UploadDrop";
 
-export function SavedDataScreen({ sessions, onOpen, onPlan, onRefresh, tabs }: {
-  sessions: Json[];
-  onOpen: (sid: string, stage: "import" | "map" | "ask") => void; onPlan: (sid: string) => void;
-  onRefresh: () => void; tabs?: ReactNode;
+export function SavedDataScreen({ sessions, onPlan, onRefresh, tabs }: {
+  sessions: Json[]; onPlan: (sid: string) => void; onRefresh: () => void; tabs?: ReactNode;
 }) {
   const [detail, setDetail] = useState<Json[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -81,7 +79,6 @@ export function SavedDataScreen({ sessions, onOpen, onPlan, onRefresh, tabs }: {
             <div className="card-head">
               <h2>Files in {cur.title || "this chat"}</h2>
               <span className="row">
-                <Button size="sm" icon={Plus} onClick={() => onOpen(cur.id, "import")}>Add files</Button>
                 <Button size="sm" icon={MessageSquare} disabled={!cur.datasets.some((d: Json) => d.status === "ready")} reason="Map a sales-order file to plan." onClick={() => onPlan(cur.id)}>Plan from this dataset</Button>
               </span>
             </div>
@@ -100,7 +97,7 @@ export function SavedDataScreen({ sessions, onOpen, onPlan, onRefresh, tabs }: {
                         <td className="muted">{dateLabel(d.created_at)}</td>
                         <td>{d.status === "ready" ? <a href={`#/s/${cur.id}/map`}>Review mapping</a>
                           : ["parsed", "mapped"].includes(d.status) ? <a href={`#/s/${cur.id}/map`}>Continue to mapping</a>
-                          : <a href={`#/s/${cur.id}/import`}>Open import</a>}</td>
+                          : <span className="muted">Still reading</span>}</td>
                       </tr>
                     );
                   })}

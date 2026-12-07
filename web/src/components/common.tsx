@@ -1,6 +1,6 @@
 import type { Tone } from "./ui";
 
-export type Stage = "import" | "map" | "ask";
+export type Stage = "map" | "ask";
 
 export const fmt = (n: number | null | undefined, digits = 0) =>
   n === null || n === undefined || Number.isNaN(n)
