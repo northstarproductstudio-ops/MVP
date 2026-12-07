@@ -4,6 +4,8 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 const url = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const anon = import.meta.env.VITE_SUPABASE_ANON_KEY as string | undefined;
 const devToken = import.meta.env.VITE_DEV_TOKEN as string | undefined;
+const autoEmail = import.meta.env.VITE_AUTO_EMAIL as string | undefined;
+const autoPassword = import.meta.env.VITE_AUTO_PASSWORD as string | undefined;
 
 export const supabase: SupabaseClient | null = url && anon ? createClient(url, anon) : null;
 
@@ -25,3 +27,15 @@ export async function signOut() {
 }
 
 export const usesDevToken = Boolean(devToken);
+
+// Unattended sign-in. When the build carries an account, the app signs itself in
+// instead of showing the sign-in page. Everyone who opens the app is that account.
+export const usesAutoSignIn = Boolean(url && anon && autoEmail && autoPassword);
+
+export async function autoSignIn(): Promise<boolean> {
+  if (!supabase || !autoEmail || !autoPassword) return false;
+  const { data } = await supabase.auth.getSession();
+  if (data.session) return true;
+  const { error } = await supabase.auth.signInWithPassword({ email: autoEmail, password: autoPassword });
+  return !error;
+}

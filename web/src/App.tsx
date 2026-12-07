@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, LogIn, Trash2 } from "lucide-react";
 import { api, type BrowseFilters, type Json } from "./api";
-import { getToken, signIn, signOut, supabase, usesDevToken } from "./auth";
+import { autoSignIn, getToken, signIn, signOut, supabase, usesAutoSignIn, usesDevToken } from "./auth";
 import { dateLabel, type Stage } from "./components/common";
 import { ChatList, useChatPanel } from "./components/ChatList";
 import { Sidebar, TopBar, useTheme, type NavId } from "./components/Shell";
@@ -130,11 +130,19 @@ export default function App() {
   const [authed, setAuthed] = useState<boolean | null>(null);
   const theme = useTheme();
   useEffect(() => {
-    getToken().then((t) => setAuthed(Boolean(t)));
+    let alive = true;
+    (async () => {
+      let t = await getToken();
+      if (!t && usesAutoSignIn) {
+        await autoSignIn();
+        t = await getToken();
+      }
+      if (alive) setAuthed(Boolean(t));
+    })();
     const sub = supabase?.auth.onAuthStateChange((_e, s) => setAuthed(Boolean(s) || usesDevToken));
-    return () => sub?.data.subscription.unsubscribe();
+    return () => { alive = false; sub?.data.subscription.unsubscribe(); };
   }, []);
-  if (authed === null) return <div className="signin-page"><main className="signin"><Loading text="Checking your session." rows={2} /></main></div>;
+  if (authed === null) return <div className="signin-page"><main className="signin"><Loading text={usesAutoSignIn ? "Opening your workspace." : "Checking your session."} rows={2} /></main></div>;
   if (!authed) return <SignIn onDone={() => setAuthed(true)} />;
   return <Workspace theme={theme} />;
 }
@@ -373,7 +381,7 @@ function Workspace({ theme: [theme, toggleTheme] }: { theme: ReturnType<typeof u
           else { const s = lastChat(sessions); go(s ? chatHash(s) : "#/"); }
         }}
         theme={theme} onTheme={toggleTheme}
-        onSignOut={usesDevToken ? undefined : () => signOut().then(() => location.reload())} />
+        onSignOut={usesDevToken || usesAutoSignIn ? undefined : () => signOut().then(() => location.reload())} />
       {route.page === "chat" && (
         <ChatList sessions={sessions} currentSid={sid} open={panelOpen} onToggle={setPanelOpen}
           onOpen={(id: string) => go(`#/s/${id}/ask`)} onNew={newChat}
