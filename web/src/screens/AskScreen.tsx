@@ -22,6 +22,33 @@ type Turn = {
   question?: string;
 };
 
+// The thread as the server has it: the saved messages, plus a card for any run of this
+// chat that no saved message speaks for.
+//
+// That second part used to cover only a run still going, on the reasoning that the chat
+// had been left mid-answer. But a reply is written after its run finishes, so a read taken
+// in that gap returns the question and not the answer -- and since the thread is seeded
+// from that read, going to the plan and coming back made the plan vanish from the chat.
+// A finished run with nothing to speak for it is the same lost turn, so it keeps its card
+// too. Runs and messages are interleaved by time rather than appended, so a recovered card
+// sits where it happened.
+function buildTurns(session: Json): Turn[] {
+  const msgs: Json[] = session.messages ?? [];
+  const ts = msgs.map((m: Json) => ({
+    at: String(m.created_at ?? ""),
+    turn: {
+      role: m.role, text: m.content ?? "", tools: [], evidence: m.evidence ?? [],
+      runId: (m.tool_calls ?? []).map((t: Json) => t.run_id).filter(Boolean).pop(),
+    } as Turn,
+  }));
+  const shown = new Set(ts.map((x) => x.turn.runId).filter(Boolean));
+  const open = ((session.runs ?? []) as Json[]).filter((r: Json) => !shown.has(r.id)).map((r: Json) => ({
+    at: String(r.created_at ?? ""),
+    turn: { role: "assistant", text: "", tools: [], evidence: [], runId: r.id } as Turn,
+  }));
+  return [...ts, ...open].sort((a, b) => a.at.localeCompare(b.at)).map((x) => x.turn);
+}
+
 export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onConsumed, onOpenReport, onGoImport, onGoMap, onGoCrosswalk, onTitle }: {
   session: Json;
   crosswalkCount: number | null;
@@ -34,17 +61,7 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
   onGoCrosswalk: () => void;
   onTitle: () => void;
 }) {
-  const [turns, setTurns] = useState<Turn[]>(() => {
-    const ts: Turn[] = (session.messages ?? []).map((m: Json) => ({
-      role: m.role, text: m.content ?? "", tools: [], evidence: m.evidence ?? [],
-      runId: (m.tool_calls ?? []).map((t: Json) => t.run_id).filter(Boolean).pop(),
-    }));
-    // a run still going whose reply is not saved yet (the chat was left mid-answer) keeps its card
-    const shown = new Set(ts.map((t) => t.runId));
-    const open: Turn[] = (session.runs ?? []).filter((r: Json) => ["queued", "running"].includes(r.status) && !shown.has(r.id))
-      .map((r: Json) => ({ role: "assistant", text: "", tools: [], evidence: [], runId: r.id }));
-    return [...ts, ...open];
-  });
+  const [turns, setTurns] = useState<Turn[]>(() => buildTurns(session));
   // redraw report cards for runs referenced in the history
   useEffect(() => {
     turns.forEach((t, i) => {
@@ -58,10 +75,21 @@ export function AskScreen({ session, crosswalkCount, pendingQuestion, draft, onC
         }).catch(() => undefined);
       }
     });
-  }, []); // eslint-disable-line
+  }, [turns.map((t) => `${t.runId ?? ""}:${t.card ? 1 : 0}:${t.failed ? 1 : 0}`).join("|")]); // eslint-disable-line
   const [sug, setSug] = useState<Json | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState(false);
+  // Seeding happens once, at mount, so a reply saved after that read never appears: the
+  // chat keeps showing what the page knew when it opened. Redraw from the server whenever
+  // its copy of the thread changes -- but never mid-stream, where the turns on screen are
+  // the live answer and are ahead of anything saved.
+  const savedCount = ((session.messages ?? []) as Json[]).length;
+  const seeded = useRef(savedCount);
+  useEffect(() => {
+    if (busy || savedCount === seeded.current) return;
+    seeded.current = savedCount;
+    setTurns(buildTurns(session));
+  }, [savedCount, busy]); // eslint-disable-line
   const [unseen, setUnseen] = useState(0);
   const scroller = useRef<HTMLElement>(null);
   const end = useRef<HTMLDivElement>(null);
